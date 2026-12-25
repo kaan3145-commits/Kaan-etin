@@ -250,8 +250,9 @@ function slide(
  * Resolves the ghost for a cursor position. Total: any input yields a finite rect, and an
  * 'ok' or 'fit' rect lies inside the façade and collides with nothing at the returned standoff.
  *
- * Order: anchor lock (or z tiers) → x tiers → clamp into the façade → seat on wall skins →
- * collision → slide or shrink along the row.
+ * Order: anchor lock (or z tiers) → x tiers → clamp into the façade → seat on wall skins
+ * (a skin brick itself only on the skins of other regions) → collision → slide or shrink
+ * along the row.
  */
 export function resolvePlacement(i: PlacementInput): Placement {
   const { def, cursor, boxes, depth } = i;
@@ -325,8 +326,11 @@ export function resolvePlacement(i: PlacementInput): Placement {
   if (tooBig) return result('blocked', tooBig);
 
   // Steps 7-9: seat, collision, then slide or shrink along the row.
+  // A skin is never stacked on a skin brick: to a skin ghost those are obstacles like any
+  // other brick, so only the skins of other regions (lambri) can seat it.
+  const seats = def.skin ? boxes.filter((b) => b.kind !== 'block') : boxes;
   const freeAt = (): Interval[] => freeIntervalsX(band(rect, yRange(standoff, depth)), boxes, W);
-  standoff = seatStandoff(rect, cx, boxes);
+  standoff = seatStandoff(rect, cx, seats);
   let status: 'ok' | 'fit' = 'ok';
   const moved = collides(rect, yRange(standoff, depth), boxes);
   if (moved) {
@@ -335,7 +339,7 @@ export function resolvePlacement(i: PlacementInput): Placement {
     rect = { ...rect, x: round6(slot.x), width: round6(slot.width) };
     status = slot.status;
     // Step 10: the new position may sit on a different skin.
-    standoff = seatStandoff(rect, cx, boxes);
+    standoff = seatStandoff(rect, cx, seats);
     if (collides(rect, yRange(standoff, depth), boxes)) return result('blocked', NO_SPACE);
   }
 

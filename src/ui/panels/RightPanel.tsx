@@ -1,16 +1,33 @@
+import { useState } from 'react';
+import { BLOCK_CATALOG, getBlockDef } from '../../core/blocks/catalog';
+import type { BlockDef } from '../../core/blocks/types';
 import { formatMm } from '../../core/drawing/dimensions';
+import { round6 } from '../../core/geometry/vec';
 import { createPanelSystemRegion } from '../../core/model/factory';
 import { createId } from '../../core/model/ids';
-import { SEMANTIC_TYPES, type Facade, type Material, type PanelSystemRegion, type Region, type SemanticType, type SketchRegion } from '../../core/model/types';
+import {
+  SEMANTIC_TYPES,
+  type BlockRegion,
+  type Facade,
+  type Material,
+  type PanelSystemRegion,
+  type Provenance,
+  type Region,
+  type SemanticType,
+  type SketchRegion,
+} from '../../core/model/types';
 import * as ops from '../../core/ops/operations';
 import type { FacadeModel, Solid } from '../../core/parametric/regenerate';
 import { analyzeSketch } from '../../core/sketch/faces';
 import { useModel } from '../../state/derived';
-import { useStore } from '../../state/store';
-import { exportDxf, exportGlbFile, exportSvg, saveProject } from './exporters';
+import { type Brush, useStore } from '../../state/store';
+import { exportCutList, exportDxf, exportGlbFile, exportSvg, saveProject } from './exporters';
 import { MaterialField, NumberField, ReadOnly, Section, SelectField, TextField, Toggle } from './fields';
 
 const semanticOptions = SEMANTIC_TYPES.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }));
+const brickOptions = BLOCK_CATALOG.map((d) => ({ value: d.type, label: d.name }));
+/** Catalog parameters measured in millimetres; every other one is a whole count. */
+const LENGTH_PARAMS = new Set(['plinth', 'joint']);
 const mm = (v: number) => `${formatMm(v)} mm`;
 
 function FacadeProps({ facade, materials }: { facade: Facade; materials: Material[] }) {
@@ -74,7 +91,7 @@ function FacadeProps({ facade, materials }: { facade: Facade; materials: Materia
   );
 }
 
-function RegionCommon({ region, materials }: { region: Region; materials: Material[] }) {
+function RegionCommon({ region, materials }: { region: PanelSystemRegion | SketchRegion; materials: Material[] }) {
   const apply = useStore((s) => s.apply);
   const select = useStore((s) => s.select);
   const prov = region.provenance ?? {};
@@ -158,6 +175,226 @@ function RegionCommon({ region, materials }: { region: Region; materials: Materi
         )}
       </Section>
     </>
+  );
+}
+
+/** Catalog parameters of a brick type, held inside their limits. */
+function ParamFields(p: { def: BlockDef; values: Record<string, number>; testId: string; onSet: (key: string, v: number, label: string) => unknown }) {
+  return (
+    <>
+      {Object.entries(p.def.params).map(([key, d]) => {
+        const length = LENGTH_PARAMS.has(key);
+        return (
+          <NumberField
+            key={key}
+            testId={`${p.testId}-${key}`}
+            label={d.label}
+            unit={length ? 'mm' : undefined}
+            step={length && d.max > 50 ? 10 : 1}
+            min={d.min}
+            max={d.max}
+            clamp
+            integer={!length}
+            value={p.values[key] ?? d.def}
+            onCommit={(v) => v !== null && p.onSet(key, v, d.label)}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+/** The brick the next click places. Edits change the brush only, never the document. */
+function NextBrick({ brush, facade, materials }: { brush: Brush; facade: Facade; materials: Material[] }) {
+  const setBrush = useStore((s) => s.setBrush);
+  const def = getBlockDef(brush.type);
+  if (!def) return null;
+  const size = (key: 'width' | 'height' | 'depth') => ({ min: def[key].min, max: def[key].max, clamp: true, unit: 'mm' });
+  return (
+    <Section title="Next brick" testId="brush-section" actions={<kbd className="hotkey">{def.hotkey}</kbd>}>
+      <SelectField testId="brush-type" label="Type" value={brush.type} options={brickOptions} onChange={(type) => setBrush({ type })} />
+      <div className="presets" role="group" aria-label="Width presets">
+        {def.widths.map((w) => (
+          <button key={w} data-testid={`brush-preset-${w}`} className={brush.width === w ? 'active' : ''} onClick={() => setBrush({ width: w })}>
+            {w}
+          </button>
+        ))}
+      </div>
+      <NumberField testId="brush-width" label="Width (X)" step={50} {...size('width')} value={brush.width} onCommit={(v) => v !== null && setBrush({ width: v })} />
+      <NumberField
+        testId="brush-height"
+        label="Height (Z)"
+        step={10}
+        {...size('height')}
+        nullable={def.toCeiling ? 'ceiling' : undefined}
+        value={brush.height}
+        onCommit={(v) => setBrush({ height: v })}
+      />
+      {def.toCeiling && (
+        <Toggle
+          testId="brush-ceiling"
+          label="Up to the ceiling"
+          checked={brush.height === null}
+          onChange={(v) => setBrush({ height: v ? null : Math.min(def.height.max, Math.max(def.height.min, facade.height)) })}
+        />
+      )}
+      <NumberField testId="brush-depth" label="Depth (Y)" step={10} {...size('depth')} value={brush.depth} onCommit={(v) => v !== null && setBrush({ depth: v })} />
+      <MaterialField testId="brush-material" value={brush.material} materials={materials} onChange={(material) => setBrush({ material })} />
+      {def.fronts !== 'none' && (
+        <MaterialField
+          testId="brush-front"
+          label="Front material"
+          value={brush.frontMaterial ?? ''}
+          materials={materials}
+          allowInherit
+          inheritLabel="— same as body —"
+          onChange={(id) => setBrush({ frontMaterial: id || null })}
+        />
+      )}
+      <ParamFields def={def} values={brush.params} testId="brush-param" onSet={(key, v) => setBrush({ params: { [key]: v } })} />
+      <p className="hint">Click on the wall to place · Enter places at the preview · Esc ends.</p>
+    </Section>
+  );
+}
+
+function BrickProps({ region, facade, materials }: { region: BlockRegion; facade: Facade; materials: Material[] }) {
+  const apply = useStore((s) => s.apply);
+  const select = useStore((s) => s.select);
+  const armBrick = useStore((s) => s.armBrick);
+  const error = useStore((s) => s.error);
+  // The message of the last edit this panel made and the store refused; shown while it is still the current error.
+  const [refused, setRefused] = useState<string | null>(null);
+  const run = (op: ops.Op, label: string) => {
+    const ok = apply(op, label);
+    setRefused(ok ? null : useStore.getState().error);
+    return ok;
+  };
+  const { block, extrude } = region;
+  const def = getBlockDef(block.type);
+  const prov = region.provenance ?? {};
+  const set = (patch: Parameters<typeof ops.setBlock>[1], label: string) => run(ops.setBlock(region.id, patch), label);
+  const provenance = (key: string) => ({
+    provenance: prov[key],
+    onProvenance: (p: Provenance) => run(ops.setProvenance(region.id, key, p), 'Set provenance'),
+  });
+  const ceilingHeight = round6(facade.height - block.z);
+  const ceilingOption = def?.toCeiling || block.height === null;
+  return (
+    <Section
+      title="Brick"
+      testId="block-section"
+      actions={
+        <button
+          className="btn-icon danger"
+          title="Delete brick (Del)"
+          data-testid="block-delete"
+          onClick={() => {
+            if (run(ops.deleteRegion(region.id), `Delete ${region.name}`)) select(null);
+          }}
+        >
+          Delete
+        </button>
+      }
+    >
+      <TextField label="Name" value={region.name} onCommit={(v) => run(ops.renameEntity(region.id, v), 'Rename brick')} />
+      <SelectField
+        testId="block-type"
+        label="Type"
+        value={block.type}
+        options={def ? brickOptions : [{ value: block.type, label: `${block.type} (unknown)` }, ...brickOptions]}
+        onChange={(type) => run(ops.swapBlockType(region.id, type), 'Change brick type')}
+      />
+      {!def && <p className="hint">This build does not know the type, so the brick is a placeholder box. Pick a type to convert it.</p>}
+      <NumberField testId="block-x" label="X (from left)" unit="mm" step={50} value={block.x} onCommit={(v) => v !== null && set({ x: v }, 'Move brick')} />
+      <NumberField testId="block-z" label="Z (from floor)" unit="mm" step={50} value={block.z} onCommit={(v) => v !== null && set({ z: v }, 'Move brick')} />
+      <NumberField
+        testId="block-width"
+        label="Width (X)"
+        unit="mm"
+        step={50}
+        min={def?.width.min}
+        max={def?.width.max}
+        value={block.width}
+        onCommit={(v) => v !== null && set({ width: v }, 'Resize brick')}
+        {...provenance('width')}
+      />
+      <NumberField
+        testId="block-height"
+        label="Height (Z)"
+        unit="mm"
+        step={10}
+        min={def?.height.min}
+        max={def?.height.max}
+        nullable={ceilingOption ? `ceiling ${formatMm(ceilingHeight)}` : undefined}
+        value={block.height}
+        onCommit={(v) => set({ height: v }, 'Resize brick')}
+        {...provenance('height')}
+      />
+      {ceilingOption && (
+        <Toggle
+          testId="block-ceiling"
+          label="Up to the ceiling"
+          checked={block.height === null}
+          onChange={(v) => set({ height: v ? null : Math.min(def?.height.max ?? Infinity, ceilingHeight) }, v ? 'Fill to the ceiling' : 'Fix brick height')}
+        />
+      )}
+      <NumberField
+        testId="block-depth"
+        label="Depth (Y)"
+        unit="mm"
+        step={10}
+        min={def?.depth.min}
+        max={def?.depth.max}
+        value={extrude.thickness}
+        onCommit={(v) => v !== null && set({ depth: v }, 'Change brick depth')}
+        {...provenance('thickness')}
+      />
+      <NumberField
+        testId="block-standoff"
+        label="Standoff"
+        unit="mm"
+        min={0}
+        value={extrude.standoff}
+        onCommit={(v) => v !== null && set({ standoff: v }, 'Change standoff')}
+        {...provenance('standoff')}
+      />
+      <MaterialField testId="block-material" value={region.material} materials={materials} onChange={(id) => run(ops.setRegionParams(region.id, { material: id }), 'Change material')} />
+      {(def ? def.fronts !== 'none' : block.frontMaterial !== null) && (
+        <MaterialField
+          testId="block-front"
+          label="Front material"
+          value={block.frontMaterial ?? ''}
+          materials={materials}
+          allowInherit
+          inheritLabel="— same as body —"
+          onChange={(id) => set({ frontMaterial: id || null }, 'Change front material')}
+        />
+      )}
+      {def && (
+        <ParamFields
+          def={def}
+          values={block.params}
+          testId="block-param"
+          onSet={(key, v, label) => run(ops.setBlockParams(region.id, { [key]: v }), `Change ${label.toLowerCase()}`)}
+        />
+      )}
+      <Toggle
+        testId="block-visible"
+        label="Visible in model"
+        checked={region.visible}
+        onChange={(v) => run(ops.setRegionParams(region.id, { visible: v }), v ? 'Show brick' : 'Hide brick')}
+      />
+      {refused && refused === error && (
+        <p className="field-error" data-testid="block-error">
+          {refused}
+        </p>
+      )}
+      {def && (
+        <button className="btn-wide" data-testid="block-arm" title="Brick tool with this brick's size, materials and parameters" onClick={() => armBrick(block.type, region)}>
+          Place more like this <kbd>B</kbd>
+        </button>
+      )}
+    </Section>
   );
 }
 
@@ -252,7 +489,7 @@ function SolidProps({ solid, region, materials }: { solid: Solid; region: Region
   return (
     <>
       <Section
-        title={idx !== undefined ? `Panel ${idx + 1}` : `Component${solid.instance ? ` #${solid.instance + 1}` : ''}`}
+        title={solid.part?.name ?? (idx !== undefined ? `Panel ${idx + 1}` : `Component${solid.instance ? ` #${solid.instance + 1}` : ''}`)}
         actions={
           <button className="btn-link" onClick={() => select({ kind: 'region', id: region.id })}>
             {region.name} ›
@@ -403,6 +640,9 @@ function ExportSection() {
         <button onClick={exportGlbFile} title="Visual mesh model (glTF binary). Not an editable CAD solid.">
           GLB <small>visual 3D</small>
         </button>
+        <button onClick={exportCutList} data-testid="export-cutlist" title="Boards by material and size: part, quantity, length, width, thickness (semicolon-separated, mm)">
+          CSV <small>cut list</small>
+        </button>
         <button disabled title="STEP needs a B-Rep kernel (OpenCascade), planned for the next phase. Meshes are never exported as STEP.">
           STEP <small>needs B-Rep</small>
         </button>
@@ -433,6 +673,7 @@ export function RightPanel() {
   const selection = useStore((s) => s.selection);
   const apply = useStore((s) => s.apply);
   const select = useStore((s) => s.select);
+  const brush = useStore((s) => (s.tool === 'brick' ? s.brush : null));
   const materials = doc.project.materials;
   const facade = model.facade;
   const regionOf = (id: string) => facade.regions.find((r) => r.id === id);
@@ -440,12 +681,15 @@ export function RightPanel() {
   let body: React.ReactNode;
   if (selection?.kind === 'region' && regionOf(selection.id)) {
     const r = regionOf(selection.id)!;
-    body = (
-      <>
-        <RegionCommon region={r} materials={materials} />
-        {r.source === 'panelSystem' ? <PanelSystemProps region={r} model={model} /> : r.source === 'sketch' ? <SketchProps region={r} /> : null}
-      </>
-    );
+    body =
+      r.source === 'block' ? (
+        <BrickProps key={r.id} region={r} facade={facade} materials={materials} />
+      ) : (
+        <>
+          <RegionCommon region={r} materials={materials} />
+          {r.source === 'panelSystem' ? <PanelSystemProps region={r} model={model} /> : <SketchProps region={r} />}
+        </>
+      );
   } else if (selection?.kind === 'solid') {
     const solid = model.solids.find((s) => s.id === selection.id);
     const r = regionOf(selection.regionId);
@@ -481,6 +725,7 @@ export function RightPanel() {
 
   return (
     <aside className="panel right-panel" data-testid="right-panel">
+      {brush && <NextBrick brush={brush} facade={facade} materials={materials} />}
       {body}
       <Issues model={model} />
       <ExportSection />

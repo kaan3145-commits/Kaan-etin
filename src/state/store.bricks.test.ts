@@ -127,6 +127,20 @@ describe('store bricks: arming and the brush', () => {
     expect(s().brush).toMatchObject({ type: 'panel', width: 600, height: null, depth: 18, material: 'mat_oak', frontMaterial: null });
   });
 
+  it('drops the hover of select mode, by key and by the + handle of a hovered brick', () => {
+    const src = stamp('lowerCabinet', 600);
+    s().setTool('select');
+    s().setHover(src.id);
+    s().armBrick('shelf');
+    expect(s().hover).toBeNull();
+
+    s().setTool('select');
+    s().setHover(src.id);
+    expect(s().addNeighbour(src.id, 'right', { sx: 10, sy: 10, source: '2d' })).toBe(true);
+    expect(s().tool).toBe('brick');
+    expect(s().hover).toBeNull();
+  });
+
   it('copies the settings of the brick it is armed from', () => {
     const src = createBlockRegion(
       facade().id,

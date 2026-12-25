@@ -1,9 +1,14 @@
 import { useState } from 'react';
+import { BLOCK_CATALOG } from '../../core/blocks/catalog';
+import { blockRect } from '../../core/blocks/geometry';
 import { fullImageCorners } from '../../core/calibration/homography';
+import { formatMm } from '../../core/drawing/dimensions';
+import { createFurnishedWallExample } from '../../core/examples/furnishedWall';
 import { createDocument } from '../../core/model/factory';
-import type { Region } from '../../core/model/types';
+import type { BlockRegion, Facade, Region } from '../../core/model/types';
 import * as ops from '../../core/ops/operations';
 import { createWallPanelingExample } from '../../core/examples/wallPaneling';
+import type { Solid } from '../../core/parametric/regenerate';
 import { useModel } from '../../state/derived';
 import { type Selection, type Tool, useStore } from '../../state/store';
 import { openProjectFile, saveProject } from './exporters';
@@ -95,6 +100,34 @@ function ReferencePanel() {
   );
 }
 
+function BricksPanel() {
+  const armed = useStore((s) => (s.tool === 'brick' ? s.brush?.type : undefined));
+  const armBrick = useStore((s) => s.armBrick);
+  return (
+    <Section title="Bricks">
+      <div className="brick-grid" data-testid="bricks-palette">
+        {BLOCK_CATALOG.map((d) => (
+          <button
+            key={d.type}
+            data-testid={`brick-${d.type}`}
+            className={armed === d.type ? 'active' : ''}
+            aria-pressed={armed === d.type}
+            title={`${d.name}: ${d.width.def} × ${d.toCeiling ? 'ceiling' : d.height.def} × ${d.depth.def} mm (${d.hotkey})`}
+            onClick={() => armBrick(d.type)}
+          >
+            <span className="brick-name">{d.name}</span>
+            <span className="brick-tr" lang="tr">
+              {d.nameTr}
+            </span>
+            <kbd className="hotkey">{d.hotkey}</kbd>
+          </button>
+        ))}
+      </div>
+      <p className="hint">Pick a brick, click on the wall. Click again for the next one, Shift+click fills the row.</p>
+    </Section>
+  );
+}
+
 function ToolsPanel() {
   const activeRegionId = useStore((s) => s.activeRegionId);
   const setActiveRegion = useStore((s) => s.setActiveRegion);
@@ -135,12 +168,13 @@ function ToolsPanel() {
   );
 }
 
-function TreeItem(p: { label: string; meta?: string; sel: Selection; depth: number; onClick?: () => void; active?: boolean }) {
+function TreeItem(p: { label: string; meta?: string; sel: Selection; depth: number; onClick?: () => void; active?: boolean; testId?: string }) {
   const selection = useStore((s) => s.selection);
   const select = useStore((s) => s.select);
   const isSel = !!p.sel && !!selection && selection.kind === p.sel.kind && selection.id === p.sel.id;
   return (
     <li
+      data-testid={p.testId}
       className={`tree-item${isSel ? ' selected' : ''}${p.active ? ' active' : ''}`}
       style={{ paddingLeft: 8 + p.depth * 12 }}
       onClick={() => (p.onClick ? p.onClick() : select(p.sel))}
@@ -148,6 +182,48 @@ function TreeItem(p: { label: string; meta?: string; sel: Selection; depth: numb
       <span>{p.label}</span>
       {p.meta && <span className="meta">{p.meta}</span>}
     </li>
+  );
+}
+
+const solidMeta = (s: Solid) => `${Math.round(s.bbox.max.x - s.bbox.min.x)} × ${Math.round(s.bbox.max.z - s.bbox.min.z)} × ${Math.round(s.thickness)}`;
+
+/** The bricks of a façade as one collapsible group. A part row selects its brick: parts are derived, never edited. */
+function BrickTree({ facade, solids }: { facade: Facade; solids: Solid[] }) {
+  const select = useStore((s) => s.select);
+  const [closed, setClosed] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const bricks = facade.regions.filter((r): r is BlockRegion => r.source === 'block');
+  if (bricks.length === 0) return null;
+  return (
+    <>
+      <li className={`tree-item tree-group${closed ? '' : ' open'}`} data-testid="bricks-node" style={{ paddingLeft: 44 }} onClick={() => setClosed((c) => !c)}>
+        <span>Bricks ({bricks.length})</span>
+      </li>
+      {!closed &&
+        bricks.map((r) => {
+          const { x, width } = blockRect(r, facade.height);
+          const sel: Selection = { kind: 'region', id: r.id };
+          return (
+            <div key={r.id}>
+              <TreeItem
+                testId="bricks-item"
+                label={`${openId === r.id ? '▾' : '▸'} ${r.name}`}
+                meta={r.visible ? `${formatMm(width)} @ x ${formatMm(x)}` : 'hidden'}
+                sel={sel}
+                depth={4}
+                onClick={() => {
+                  select(sel);
+                  setOpenId((id) => (id === r.id ? null : r.id));
+                }}
+              />
+              {openId === r.id &&
+                solids
+                  .filter((s) => s.regionId === r.id)
+                  .map((s) => <TreeItem key={s.id} testId="bricks-part" label={s.part?.name ?? 'Part'} meta={solidMeta(s)} sel={null} depth={5} onClick={() => select(sel)} />)}
+            </div>
+          );
+        })}
+    </>
   );
 }
 
@@ -174,7 +250,7 @@ function HierarchyPanel() {
             {space.facades.map((f) => (
               <div key={f.id}>
                 <TreeItem label={f.name} meta={`${f.width} × ${f.height}`} sel={{ kind: 'facade', id: f.id }} depth={2} />
-                {f.regions.map((r) => (
+                {f.regions.filter((r) => r.source !== 'block').map((r) => (
                   <div key={r.id}>
                     <TreeItem
                       label={`${open[r.id] ? '▾' : '▸'} ${r.name}`}
@@ -195,13 +271,14 @@ function HierarchyPanel() {
                           <TreeItem
                             key={s.id}
                             label={s.panelIndex !== undefined ? `Panel ${s.panelIndex + 1}` : `Solid ${s.faceId.split('/').pop()}${s.instance ? ` #${s.instance + 1}` : ''}`}
-                            meta={`${Math.round(s.bbox.max.x - s.bbox.min.x)} × ${Math.round(s.bbox.max.z - s.bbox.min.z)} × ${Math.round(s.thickness)}`}
+                            meta={solidMeta(s)}
                             sel={{ kind: 'solid', id: s.id, regionId: r.id }}
                             depth={4}
                           />
                         ))}
                   </div>
                 ))}
+                <BrickTree facade={f} solids={model.solids} />
               </div>
             ))}
           </div>
@@ -219,8 +296,11 @@ function ProjectPanel() {
         <button onClick={() => load(createDocument({ name: 'New project' }))}>New</button>
         <button onClick={openProjectFile}>Open…</button>
         <button onClick={saveProject}>Save</button>
-        <button onClick={() => load(createWallPanelingExample())} data-testid="load-example">
+        <button onClick={() => load(createWallPanelingExample())} data-testid="load-example" title="Parametric wall panelling (milestone 1)">
           Example
+        </button>
+        <button onClick={() => load(createFurnishedWallExample())} data-testid="load-furnished" title="A wall furnished with bricks: tall cabinet, lower and upper runs, countertop, end panel">
+          Furnished wall
         </button>
       </div>
     </Section>
@@ -232,6 +312,7 @@ export function LeftPanel() {
     <aside className="panel left-panel">
       <ProjectPanel />
       <ReferencePanel />
+      <BricksPanel />
       <ToolsPanel />
       <HierarchyPanel />
     </aside>

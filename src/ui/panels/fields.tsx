@@ -4,10 +4,16 @@ import type { Material, Provenance } from '../../core/model/types';
 interface NumberFieldProps {
   label: string;
   value: number | null;
-  onCommit: (v: number | null) => void;
+  /** Returning false means the value was refused: the field shows the stored value again. */
+  onCommit: (v: number | null) => unknown;
   unit?: string;
   step?: number;
   min?: number;
+  max?: number;
+  /** Pulls typed values into [min, max] instead of passing them on as they are. */
+  clamp?: boolean;
+  /** Whole numbers only (counts). */
+  integer?: boolean;
   disabled?: boolean;
   /** Allows clearing the field to commit `null` (e.g. "fill"). */
   nullable?: string;
@@ -18,21 +24,31 @@ interface NumberFieldProps {
 
 /** Numeric input that commits on Enter/blur, so each edit is one undo step. */
 export function NumberField(p: NumberFieldProps) {
-  const [text, setText] = useState(p.value === null ? '' : String(p.value));
-  useEffect(() => setText(p.value === null ? '' : String(p.value)), [p.value]);
+  const stored = p.value === null ? '' : String(p.value);
+  const [text, setText] = useState(stored);
+  useEffect(() => setText(stored), [stored]);
+
+  const limit = (v: number) => Math.min(p.max ?? Infinity, Math.max(p.min ?? -Infinity, p.integer ? Math.round(v) : v));
+  const send = (v: number | null) => {
+    if (v !== p.value && p.onCommit(v) === false) setText(stored);
+  };
 
   const commit = () => {
     const t = text.trim().replace(',', '.');
     if (t === '' && p.nullable) {
-      if (p.value !== null) p.onCommit(null);
+      send(null);
       return;
     }
-    const v = Number(t);
+    let v = Number(t);
     if (!Number.isFinite(v)) {
-      setText(p.value === null ? '' : String(p.value));
+      setText(stored);
       return;
     }
-    if (v !== p.value) p.onCommit(v);
+    if (p.clamp || p.integer) {
+      v = p.clamp ? limit(v) : Math.round(v);
+      setText(String(v));
+    }
+    send(v);
   };
 
   return (
@@ -65,13 +81,13 @@ export function NumberField(p: NumberFieldProps) {
           onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-            if (e.key === 'Escape') setText(p.value === null ? '' : String(p.value));
+            if (e.key === 'Escape') setText(stored);
             if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
               e.preventDefault();
               const step = (p.step ?? 1) * (e.shiftKey ? 10 : 1) * (e.key === 'ArrowUp' ? 1 : -1);
-              const v = Math.max(p.min ?? -Infinity, (Number(text) || 0) + step);
+              const v = limit((Number(text) || 0) + step);
               setText(String(v));
-              p.onCommit(v);
+              send(v);
             }
           }}
         />
@@ -123,15 +139,24 @@ export function SelectField<T extends string>(p: {
   );
 }
 
-export function MaterialField(p: { label?: string; value: string; materials: Material[]; onChange: (id: string) => void; allowInherit?: boolean }) {
+export function MaterialField(p: {
+  label?: string;
+  value: string;
+  materials: Material[];
+  onChange: (id: string) => void;
+  /** Offers an empty choice, labelled `inheritLabel`. */
+  allowInherit?: boolean;
+  inheritLabel?: string;
+  testId?: string;
+}) {
   const mat = p.materials.find((m) => m.id === p.value);
   return (
     <label className="field">
       <span className="field-label">{p.label ?? 'Material'}</span>
       <span className="field-input">
         <span className="swatch" style={{ background: mat?.color ?? 'transparent' }} />
-        <select value={p.value} onChange={(e) => p.onChange(e.target.value)}>
-          {p.allowInherit && <option value="">— inherit from region —</option>}
+        <select data-testid={p.testId} value={p.value} onChange={(e) => p.onChange(e.target.value)}>
+          {p.allowInherit && <option value="">{p.inheritLabel ?? '— inherit from region —'}</option>}
           {p.materials.map((m) => (
             <option key={m.id} value={m.id}>
               {m.name}
@@ -152,9 +177,9 @@ export function Toggle(p: { label: string; checked: boolean; onChange: (v: boole
   );
 }
 
-export function Section(p: { title: string; children: ReactNode; actions?: ReactNode }) {
+export function Section(p: { title: string; children: ReactNode; actions?: ReactNode; testId?: string }) {
   return (
-    <section className="panel-section">
+    <section className="panel-section" data-testid={p.testId}>
       <header>
         <h3>{p.title}</h3>
         {p.actions}

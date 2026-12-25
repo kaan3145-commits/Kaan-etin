@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import { BLOCK_CATALOG, getBlockDef } from '../core/blocks/catalog';
+import type { Side } from '../core/blocks/types';
 import { findRegion } from '../core/model/query';
 import * as ops from '../core/ops/operations';
 import { useDrawings, useModel } from '../state/derived';
@@ -92,17 +94,32 @@ function ViewBar() {
   );
 }
 
+/** What the next click of the brick tool places, or why it cannot. */
+function BrickStatus() {
+  const name = useStore((s) => getBlockDef(s.brush?.type ?? '')?.name);
+  const ghost = useStore((s) => s.ghost);
+  return (
+    <span className="brick-status" data-testid="ghost-status">
+      {name}
+      {ghost ? ` · ${ghost.label}` : <span className="muted"> · move over the wall</span>}
+      {ghost?.reason && <span className="blocked"> — {ghost.reason}</span>}
+    </span>
+  );
+}
+
 function StatusBar() {
   const lastAction = useStore((s) => s.lastAction);
   const revision = useStore((s) => s.doc.revision);
   const error = useStore((s) => s.error);
   const setError = useStore((s) => s.setError);
+  const brickTool = useStore((s) => s.tool === 'brick');
   const model = useModel();
   const errors = model.issues.filter((i) => i.severity === 'error').length;
   const warnings = model.issues.length - errors;
   return (
     <footer className="statusbar">
       <span>{lastAction}</span>
+      {brickTool && <BrickStatus />}
       <span className="muted">rev {revision}</span>
       <span className="muted">units mm · X width · Y depth · Z height</span>
       {model.issues.length > 0 && (
@@ -120,6 +137,17 @@ function StatusBar() {
 }
 
 const TOOL_KEYS: Record<string, Tool> = { v: 'select', p: 'point', l: 'line', r: 'rect' };
+/** Read from `e.code`, so the digit row works on layouts where it needs Shift, and the numpad without NumLock. */
+const BRICK_KEY = /^(?:Digit|Numpad)([1-8])$/;
+const ARROWS: Record<string, { dx: -1 | 0 | 1; dz: -1 | 0 | 1; side?: Side }> = {
+  ArrowLeft: { dx: -1, dz: 0, side: 'left' },
+  ArrowRight: { dx: 1, dz: 0, side: 'right' },
+  ArrowUp: { dx: 0, dz: 1, side: 'up' },
+  ArrowDown: { dx: 0, dz: -1 },
+};
+
+// The one test and console hook into the store; development builds only.
+if (import.meta.env.DEV) (window as unknown as { __kadStore: typeof useStore }).__kadStore = useStore;
 
 function useShortcuts() {
   useEffect(() => {
@@ -144,6 +172,41 @@ function useShortcuts() {
         return;
       }
       if (mod) return;
+
+      const brickTool = s.tool === 'brick';
+      const selected = s.selection?.kind === 'region' ? findRegion(s.doc, s.selection.id)?.region : undefined;
+      const brick = selected?.source === 'block' ? selected : undefined;
+      if (e.key === 'Alt') {
+        // Alt is "free" for placing, dragging and nudging; left alone it moves keyboard focus into the browser menu.
+        if (brickTool || brick) e.preventDefault();
+        return;
+      }
+      const digit = BRICK_KEY.exec(e.code);
+      if (digit && !e.shiftKey && !e.altKey) {
+        s.armBrick(BLOCK_CATALOG[Number(digit[1]) - 1].type);
+        return;
+      }
+      if (e.key.toLowerCase() === 'b') {
+        // Continue with the selected brick's settings, else with the last brush, else with brick 1.
+        if (brick && getBlockDef(brick.block.type)) s.armBrick(brick.block.type, brick);
+        else s.setTool('brick');
+        return;
+      }
+      if (e.key === 'Enter' && brickTool && s.ghost) {
+        // Enter must not also press the palette button that still has the focus.
+        e.preventDefault();
+        if (!e.repeat) s.commitGhost();
+        return;
+      }
+      const arrow = ARROWS[e.key];
+      // A focused slider keeps its arrow keys.
+      if (arrow && brick && (t as HTMLInputElement | null)?.type !== 'range') {
+        e.preventDefault();
+        if (!e.shiftKey) s.nudgeSelection(arrow.dx, arrow.dz, e.altKey);
+        else if (arrow.side && !e.repeat) s.addNeighbour(brick.id, arrow.side);
+        return;
+      }
+
       const tool = TOOL_KEYS[e.key.toLowerCase()];
       if (tool) s.setTool(tool);
       if (e.key === 'Escape') {

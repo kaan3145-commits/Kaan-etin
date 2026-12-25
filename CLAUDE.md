@@ -11,7 +11,7 @@ npm run dev         # app at http://localhost:5173
 npm test            # vitest unit tests (src/**/*.test.ts)
 npm run typecheck   # tsc, strict
 npm run build       # typecheck + production build
-npm run example     # regenerate examples/wall-paneling.{kad.json,dxf,svg}
+npm run example     # regenerate examples/wall-paneling.* and examples/furnished-wall.*
 ```
 
 Before committing: `npm run typecheck && npm test`. If drawing/export code changed, run `npm run example` and commit the regenerated files.
@@ -23,6 +23,9 @@ Before committing: `npm run typecheck && npm test`. If drawing/export code chang
 - Rendering (`src/render`, `src/ui/viewer3d`) reads derived solids one-way. Never read geometry back from Three.js objects.
 - All document changes go through `core/ops/operations.ts` (`applyOp`, immer). The UI calls `useStore().apply(op, label)`; one user action = one undo step (`beginLive`/`applyLive` for drags).
 - Do not rebuild Product DNA extraction here; DNA is stored as optional metadata on regions only.
+- Bricks are regions with `source: 'block'` (`BlockRegion`): a nominal box, a catalog type and params. Brick parts (boards, solids, cut-list rows) are derived by `regenerate()` through `core/blocks/generators.ts`, never stored.
+- Placement maths lives in `src/core/blocks` (`placement.ts`, `fill.ts`) and is the only place that decides a brick position. Store and views pass a cursor and draw the result; they never compute a snap, a seat or a slot themselves.
+- Ghost, brush and chain are UI state in the store, never in the document. Every op that changes a brick keeps `validateBlocks` (inside the façade, no overlap, catalog size range), as `addBlocks` / `setBlock` / `setBlockParams` / `swapBlockType` do.
 
 ## Geometry conventions
 
@@ -41,11 +44,13 @@ Before committing: `npm run typecheck && npm test`. If drawing/export code chang
 
 - Unit tests live next to the code (`*.test.ts`). Every new algorithm gets tests; every bug fix gets a regression test.
 - `src/core/milestone.test.ts` is the acceptance test for milestone 1 (4200 × 2800 wall, 5 × 800 mm panels, 10 mm gaps, 18 mm, 80 mm margins). Keep it green.
+- `src/core/blocks/furnishedWall.test.ts` is the acceptance test for milestone 2 (the same wall furnished with 13 bricks in five clicks: positions, solids, drawings, DXF, cut list, committed examples). Keep it green.
 
 ## Layout
 
 ```
-src/core/      geometry, model, parametric, sketch, solid, drawing, export, calibration, kernel, ops
+src/core/      geometry, model, blocks (brick catalog, generators, placement, fill), parametric, sketch, solid,
+               drawing, export, calibration, kernel, ops, examples
 src/state/     zustand store (history), derived-model cache
 src/render/    Three.js scene building, GLB export
 src/ui/        React UI: editor2d (Konva), viewer3d (Three.js), panels

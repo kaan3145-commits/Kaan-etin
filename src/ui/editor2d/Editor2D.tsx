@@ -1,24 +1,23 @@
 import type Konva from 'konva';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Circle, Group, Image as KImage, Layer, Line, Rect, Shape, Stage, Text } from 'react-konva';
+import { BLOCK_CATALOG, getBlockDef } from '../../core/blocks/catalog';
+import { blockBox, blockRect } from '../../core/blocks/geometry';
+import { collectObstacles, resizeRect, resolvePlacement } from '../../core/blocks/placement';
+import type { Box, Edge, Side } from '../../core/blocks/types';
 import { explodeDimension, formatMm } from '../../core/drawing/dimensions';
 import type { Primitive } from '../../core/drawing/types';
 import type { Vec2 } from '../../core/geometry/vec';
 import { createSketchRegion } from '../../core/model/factory';
 import { createId } from '../../core/model/ids';
 import type { Id, SketchRegion } from '../../core/model/types';
-import { addPoint, addRegion, addSegment, batch, movePoint, rectangleOp, type Op } from '../../core/ops/operations';
+import { addPoint, addRegion, addSegment, batch, movePoint, rectangleOp, setBlock, type Op } from '../../core/ops/operations';
 import { adaptiveGridStep, snapPoint, type SnapResult, type SnapTarget } from '../../core/sketch/snap';
 import { useDrawings, useModel } from '../../state/derived';
 import { useStore } from '../../state/store';
 import { blurFormFocus } from '../util/download';
 import { facadeToPixel, loadImage, rectifyImage } from '../util/rectify';
-
-interface View {
-  scale: number; // px per mm
-  ox: number;
-  oy: number;
-}
+import { BrickGhost, BrickHandles, BrickHud, BrickShapes, type View } from './BrickLayer';
 
 const C = {
   bg: '#1d2024',
@@ -41,6 +40,25 @@ interface Chain {
   last: Vec2;
 }
 
+/** A press on a brick's body (move) or on one of its grips (resize). It becomes a drag after 4 px. */
+interface BrickDrag {
+  id: Id;
+  /** Grip being dragged; null moves the brick. */
+  edge: Edge | null;
+  sx: number;
+  sy: number;
+  /** Façade-local position at the press: the dragged edge, or the brick's centre for a move. */
+  x: number;
+  z: number;
+  /** Obstacles without the brick itself. */
+  boxes: Box[];
+  started: boolean;
+  /** The undo step of this drag, once its first change went through. */
+  step: object | null;
+}
+
+const BRICK_DRAG_PX = 4;
+
 export function Editor2D() {
   const hostRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 800, h: 600 });
@@ -51,6 +69,10 @@ export function Editor2D() {
   const [refCanvas, setRefCanvas] = useState<HTMLCanvasElement | null>(null);
   const panRef = useRef<{ sx: number; sy: number; ox: number; oy: number; moved: boolean; onClick?: () => void } | null>(null);
   const dragRef = useRef<{ regionId: Id; pointId: Id; started: boolean } | null>(null);
+  const brickDragRef = useRef<BrickDrag | null>(null);
+  /** Last pointer position over the stage (screen px) with its modifier keys; null once it has left. */
+  const ptrRef = useRef<{ sx: number; sy: number; shift: boolean; alt: boolean } | null>(null);
+  const [handleCursor, setHandleCursor] = useState('default');
   const spaceRef = useRef(false);
 
   const model = useModel();
@@ -59,6 +81,7 @@ export function Editor2D() {
   const selection = useStore((s) => s.selection);
   const hover = useStore((s) => s.hover);
   const tool = useStore((s) => s.tool);
+  const ghost = useStore((s) => s.ghost);
   const activeRegionId = useStore((s) => s.activeRegionId);
   const snaps = useStore((s) => s.snaps);
   const showDimensions = useStore((s) => s.showDimensions);
@@ -74,27 +97,36 @@ export function Editor2D() {
     return () => ro.disconnect();
   }, []);
 
+  // dimension line spacing of the elevation drawing (8 mm on paper), in model mm
+  const dimSpacing = 8 * (facade.drawings.find((d) => d.type === 'elevation')?.scale ?? 20);
+  /** True until the user pans or zooms: the view is still the one the last fit gave. */
+  const untouched = useRef(true);
   const fit = useCallback(() => {
     const padL = 110;
     const padB = 120;
-    const pad = 40;
-    const s = Math.min((size.w - padL - pad) / facade.width, (size.h - padB - pad) / facade.height);
+    const pad = 24;
+    // the component chains above and right of the wall are set out in model mm: they need room that grows with the zoom
+    const s = Math.min((size.w - padL - pad) / (facade.width + dimSpacing), (size.h - padB - pad) / (facade.height + 1.5 * dimSpacing));
     const scale = Math.max(s, 0.01);
+    const padR = pad + dimSpacing * scale;
+    const padT = pad + 1.5 * dimSpacing * scale;
+    untouched.current = true;
     setView({
       scale,
-      ox: padL + (size.w - padL - pad - facade.width * scale) / 2,
-      oy: size.h - padB - (size.h - padB - pad - facade.height * scale) / 2,
+      ox: padL + (size.w - padL - padR - facade.width * scale) / 2,
+      oy: size.h - padB - (size.h - padB - padT - facade.height * scale) / 2,
     });
-  }, [size, facade.width, facade.height]);
+  }, [size, facade.width, facade.height, dimSpacing]);
 
-  const fittedFor = useRef('');
+  const fittedFor = useRef({ key: '', wall: '' });
   useEffect(() => {
     const key = `${facade.id}|${size.w}x${size.h}`;
-    if (fittedFor.current !== key) {
-      fittedFor.current = key;
-      fit();
-    }
-  }, [facade.id, size, fit]);
+    const wall = `${facade.width}x${facade.height}`;
+    // a wall that changes size is fitted again only while the user has not chosen a view of their own
+    if (fittedFor.current.key === key && (fittedFor.current.wall === wall || !untouched.current)) return;
+    fittedFor.current = { key, wall };
+    fit();
+  }, [facade.id, facade.width, facade.height, size, fit]);
 
   useEffect(() => {
     const onFit = () => fit();
@@ -140,11 +172,15 @@ export function Editor2D() {
     // sketch points (and must not attract a point that is being dragged)
     const sketchIds = new Set(sketchRegions.map((r) => r.id));
     for (const s of model.solids) {
-      if (sketchIds.has(s.regionId) && s.instance === 0) continue;
+      if (s.part || (sketchIds.has(s.regionId) && s.instance === 0)) continue;
       for (const p of s.profile) t.push({ p: { x: p.x, y: p.y } });
     }
+    // a brick offers the corners of its nominal box, not those of every board inside it
+    for (const { box } of model.blocks) {
+      for (const x of [box.x0, box.x1]) for (const y of [box.z0, box.z1]) t.push({ p: { x, y } });
+    }
     return t;
-  }, [sketchRegions, activeRegionId, facade.width, facade.height, model.solids]);
+  }, [sketchRegions, activeRegionId, facade.width, facade.height, model.solids, model.blocks]);
 
   const gridStep = adaptiveGridStep(view.scale);
   // snapping is finer than the drawn grid: the smallest "nice" step still ≥ 4 px on screen
@@ -226,6 +262,74 @@ export function Editor2D() {
     }
   };
 
+  // ---------------------------------------------------------------- bricks
+  /** Brick tool: recomputes the ghost for the last pointer position (the store ignores it for other tools). */
+  const sendPointer = () => {
+    const p = ptrRef.current;
+    if (p) store().pointerAt({ cursor: toModel(p.sx, p.sy), pxPerMm: view.scale, sx: p.sx, sy: p.sy, shift: p.shift, alt: p.alt, source: '2d' });
+  };
+  const sendPointerRef = useRef(sendPointer);
+  sendPointerRef.current = sendPointer;
+
+  // the ghost follows the pointer through a zoom or a pan, appears as soon as a brick is armed
+  // and comes back after an undo or a redo, which clear it
+  useEffect(() => {
+    if (tool === 'brick') sendPointerRef.current();
+  }, [tool, view, model]);
+
+  /** Moves the pressed brick, or one of its edges, to the pointer. One drag is one undo step. */
+  const dragBrick = (d: BrickDrag, sx: number, sy: number, free: boolean) => {
+    if (!d.started && Math.hypot(sx - d.sx, sy - d.sy) <= BRICK_DRAG_PX) return;
+    d.started = true;
+    const lastStep = () => store().past[store().past.length - 1];
+    // an undo in the middle of a drag takes its step away: the drag ends there
+    if (d.step && d.step !== lastStep()) {
+      brickDragRef.current = null;
+      return;
+    }
+    const region = facade.regions.find((r) => r.id === d.id);
+    if (region?.source !== 'block') return;
+    const { block, extrude } = region;
+    const def = getBlockDef(block.type);
+    const x = d.x + (sx - d.sx) / view.scale;
+    const z = d.z - (sy - d.sy) / view.scale;
+    const ctx = { facade: { width: facade.width, height: facade.height }, boxes: d.boxes, pxPerMm: view.scale, free };
+    let patch: Parameters<typeof setBlock>[1];
+    if (d.edge) {
+      const rect = blockRect(region, facade.height);
+      const { y0, y1 } = blockBox(region, facade.height);
+      const across = d.edge === 'left' || d.edge === 'right';
+      const next = resizeRect(rect, d.edge, across ? x : z, { ...ctx, def, y: { y0, y1 } });
+      if (next === rect) return;
+      if (d.edge === 'left') patch = { x: next.x, width: next.width };
+      else if (d.edge === 'right') patch = { width: next.width };
+      else if (d.edge === 'top') patch = { height: next.height };
+      // a ceiling-high brick stays ceiling-high when its foot moves
+      else patch = block.height === null ? { z: next.z } : { z: next.z, height: next.height };
+    } else {
+      const at = resolvePlacement({
+        ...ctx,
+        // a type this build does not know has no catalog rules: it moves like a free-floating brick
+        def: def ?? { ...BLOCK_CATALOG[0], anchor: 'free', defaultZ: block.z },
+        width: block.width,
+        height: block.height,
+        depth: extrude.thickness,
+        cursor: { x, y: z },
+        allowFit: false,
+      });
+      if (at.status !== 'ok') return;
+      if (at.rect.x === block.x && at.rect.z === block.z && at.standoff === extrude.standoff) return;
+      // the standoff follows the wall skin the brick now sits on
+      patch = { x: at.rect.x, z: at.rect.z, standoff: at.standoff };
+    }
+    const op = setBlock(d.id, patch);
+    if (d.step) store().applyLive(op);
+    // the first change is the undo step: a drag that changes nothing, or is refused, leaves none
+    else if (store().apply(op, d.edge ? 'Resize brick' : 'Move brick')) d.step = lastStep();
+  };
+  const dragBrickRef = useRef(dragBrick);
+  dragBrickRef.current = dragBrick;
+
   // cancel in-progress tools on Escape or tool change
   useEffect(() => {
     setChain(null);
@@ -238,6 +342,14 @@ export function Editor2D() {
         setRectStart(null);
       }
       if (e.code === 'Space') spaceRef.current = e.type === 'keydown';
+      // the store does not see keys: Shift (fill) and Alt (free) refresh the ghost where the pointer is
+      if ((e.key === 'Shift' || e.key === 'Alt') && ptrRef.current) {
+        const p = (ptrRef.current = { ...ptrRef.current, shift: e.shiftKey, alt: e.altKey });
+        sendPointerRef.current();
+        // Alt also frees a brick that is being dragged, without waiting for the next mouse move
+        const drag = brickDragRef.current;
+        if (drag?.started) dragBrickRef.current(drag, p.sx, p.sy, p.alt);
+      }
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKey);
@@ -259,10 +371,13 @@ export function Editor2D() {
     blurFormFocus();
     const stage = e.target.getStage()!;
     const pos = stage.getPointerPosition()!;
+    ptrRef.current = { sx: pos.x, sy: pos.y, shift: e.evt.shiftKey, alt: e.evt.altKey };
     const btn = e.evt.button;
     if (btn === 2) {
       setChain(null);
       setRectStart(null);
+      // leaves the brick tool with the last placed brick selected
+      if (tool === 'brick') store().setTool('select');
       return;
     }
     const info = targetInfo(e.target);
@@ -276,6 +391,12 @@ export function Editor2D() {
             ? () => select({ kind: 'facade', id: facade.id })
             : () => select(null);
       panRef.current = { sx: pos.x, sy: pos.y, ox: view.ox, oy: view.oy, moved: false, onClick };
+      return;
+    }
+    if (tool === 'brick') {
+      // recomputed first: after an undo or a redo there is no ghost until the mouse moves
+      sendPointer();
+      store().commitGhost();
       return;
     }
     if (tool !== 'select') {
@@ -294,18 +415,55 @@ export function Editor2D() {
       select({ kind: 'solid', id: info.id, regionId: info.regionId });
       const region = facade.regions.find((r) => r.id === info.regionId);
       if (region?.source === 'sketch') setActiveRegion(region.id);
+    } else if (info.kind === 'block' || info.kind === 'grip') {
+      const region = facade.regions.find((r) => r.id === info.regionId);
+      if (region?.source !== 'block') return;
+      select({ kind: 'region', id: region.id });
+      const rect = blockRect(region, facade.height);
+      const edge = info.kind === 'grip' ? (info.id as Edge) : null;
+      brickDragRef.current = {
+        id: region.id,
+        edge,
+        sx: pos.x,
+        sy: pos.y,
+        x: edge === 'left' ? rect.x : edge === 'right' ? rect.x + rect.width : rect.x + rect.width / 2,
+        z: edge === 'bottom' ? rect.z : edge === 'top' ? rect.z + rect.height : rect.z + rect.height / 2,
+        boxes: collectObstacles(model, new Set([region.id])),
+        started: false,
+        step: null,
+      };
+    } else if (info.kind === 'plus') {
+      // same screen space as pointerAt, so a second click on the spot continues the row
+      store().addNeighbour(info.regionId, info.id as Side, { sx: pos.x, sy: pos.y, source: '2d' });
     }
   };
 
   const onMouseMove = (e: Konva.KonvaEventObject<MouseEvent>) => {
     const stage = e.target.getStage()!;
     const pos = stage.getPointerPosition()!;
+    ptrRef.current = { sx: pos.x, sy: pos.y, shift: e.evt.shiftKey, alt: e.evt.altKey };
     const pan = panRef.current;
     if (pan) {
       const dx = pos.x - pan.sx;
       const dy = pos.y - pan.sy;
       if (Math.abs(dx) + Math.abs(dy) > 2) pan.moved = true;
+      untouched.current = false;
       setView((v) => ({ ...v, ox: pan.ox + dx, oy: pan.oy + dy }));
+      return;
+    }
+    if (tool === 'brick') {
+      // nothing is hovered while placing; a highlight left from select mode would go stale
+      if (store().hover !== null) store().setHover(null);
+      sendPointer();
+      return;
+    }
+    const brick = brickDragRef.current;
+    if (brick) {
+      // bricks follow the placement rules, not the sketch snaps: the HUD shows the raw pointer
+      setCursor({ p: toModel(pos.x, pos.y), kind: 'none' });
+      // a release outside the stage is never seen here: stop once the button is up
+      if (e.evt.buttons & 1) dragBrick(brick, pos.x, pos.y, e.evt.altKey);
+      else brickDragRef.current = null;
       return;
     }
     const drag = dragRef.current;
@@ -320,8 +478,12 @@ export function Editor2D() {
       applyLive(movePoint(drag.regionId, drag.pointId, snap.p.x, snap.p.y));
     } else if (tool === 'select') {
       const info = targetInfo(e.target);
-      const id = info?.kind === 'solid' ? info.id : null;
+      const kind = info?.kind;
+      // a brick is hovered as a whole, under its region id
+      const id = kind === 'solid' ? info!.id : kind === 'block' || kind === 'grip' || kind === 'plus' ? info!.regionId : null;
       if (store().hover !== id) store().setHover(id);
+      const across = info?.id === 'left' || info?.id === 'right';
+      setHandleCursor(kind === 'grip' ? (across ? 'ew-resize' : 'ns-resize') : kind === 'plus' ? 'pointer' : kind === 'block' ? 'move' : 'default');
     }
   };
 
@@ -329,13 +491,21 @@ export function Editor2D() {
     const pan = panRef.current;
     panRef.current = null;
     dragRef.current = null;
+    brickDragRef.current = null;
     if (pan && !pan.moved) pan.onClick?.();
+  };
+
+  const onMouseLeave = () => {
+    setCursor(null);
+    ptrRef.current = null;
+    if (tool === 'brick') store().clearGhost();
   };
 
   const onWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
     e.evt.preventDefault();
     const pos = e.target.getStage()!.getPointerPosition()!;
     const factor = Math.exp(-e.evt.deltaY * 0.0015);
+    untouched.current = false;
     setView((v) => {
       const scale = Math.min(Math.max(v.scale * factor, 0.005), 20);
       const mx = (pos.x - v.ox) / v.scale;
@@ -366,11 +536,12 @@ export function Editor2D() {
     (selection?.kind === 'solid' && selection.id === id) || (selection?.kind === 'region' && selection.id === regionId);
 
   const cursorScreen = cursor ? toScreen(cursor.p.x, cursor.p.y) : null;
-  const cursorStyle = tool === 'select' ? 'default' : 'crosshair';
+  const cursorStyle = tool === 'select' ? handleCursor : 'crosshair';
+  const selectedBrick = tool === 'select' && selection?.kind === 'region' ? selection.id : null;
 
   return (
     <div ref={hostRef} className="editor2d" style={{ cursor: cursorStyle }} onContextMenu={(e) => e.preventDefault()} data-testid="editor2d">
-      <Stage width={size.w} height={size.h} onMouseDown={onMouseDown} onMouseMove={onMouseMove} onMouseUp={onMouseUp} onMouseLeave={() => setCursor(null)} onWheel={onWheel}>
+      <Stage width={size.w} height={size.h} onMouseDown={onMouseDown} onMouseMove={onMouseMove} onMouseUp={onMouseUp} onMouseLeave={onMouseLeave} onWheel={onWheel}>
         <Layer listening={false}>
           <Rect x={0} y={0} width={size.w} height={size.h} fill={C.bg} />
           <Shape
@@ -440,8 +611,9 @@ export function Editor2D() {
             />
           )}
 
-          {/* components: front faces of the solids */}
+          {/* components: front faces of the solids; the boards of a brick are drawn with their brick */}
           {model.solids.map((s) => {
+            if (s.part) return null;
             const sel = isSolidSelected(s.id, s.regionId);
             const hov = hover === s.id;
             return (
@@ -458,6 +630,14 @@ export function Editor2D() {
               />
             );
           })}
+
+          <BrickShapes
+            model={model}
+            view={view}
+            selectedId={selection?.kind === 'region' ? selection.id : null}
+            hoverId={tool === 'select' ? hover : null}
+            faded={refCanvas !== null}
+          />
 
           {/* sketch segments and points */}
           {sketchRegions.map((r) => {
@@ -501,6 +681,8 @@ export function Editor2D() {
               </Group>
             );
           })}
+
+          {selectedBrick && <BrickHandles model={model} view={view} regionId={selectedBrick} />}
         </Layer>
 
         <Layer listening={false}>
@@ -560,7 +742,10 @@ export function Editor2D() {
               fill={C.sketch}
             />
           )}
-          {cursorScreen && tool !== 'select' && cursor && (
+          {tool === 'brick' && ghost && (
+            <BrickGhost ghost={ghost} view={view} facade={facade} at={ptrRef.current && { x: ptrRef.current.sx, y: ptrRef.current.sy }} width={size.w} />
+          )}
+          {cursorScreen && tool !== 'select' && tool !== 'brick' && cursor && (
             <Rect
               x={cursorScreen.x - 5}
               y={cursorScreen.y - 5}
@@ -574,21 +759,25 @@ export function Editor2D() {
           )}
         </Layer>
       </Stage>
-      <div className="editor-hud">
-        {cursor ? (
-          <span>
-            X {formatMm(cursor.p.x)} · Z {formatMm(cursor.p.y)} mm{cursor.kind !== 'none' ? ` · snap: ${cursor.kind}` : ''}
+      {tool === 'brick' ? (
+        <BrickHud ghost={ghost} />
+      ) : (
+        <div className="editor-hud">
+          {cursor ? (
+            <span>
+              X {formatMm(cursor.p.x)} · Z {formatMm(cursor.p.y)} mm{cursor.kind !== 'none' ? ` · snap: ${cursor.kind}` : ''}
+            </span>
+          ) : (
+            <span>Façade {formatMm(facade.width)} × {formatMm(facade.height)} mm</span>
+          )}
+          <span className="muted">
+            {' '}
+            · grid {gridStep} mm · snap {snapStep} mm
           </span>
-        ) : (
-          <span>Façade {formatMm(facade.width)} × {formatMm(facade.height)} mm</span>
-        )}
-        <span className="muted">
-          {' '}
-          · grid {gridStep} mm · snap {snapStep} mm
-        </span>
-        {tool === 'line' && <span className="muted"> · click points, click the first point to close, Esc to finish</span>}
-        {tool === 'rect' && <span className="muted"> · click two opposite corners</span>}
-      </div>
+          {tool === 'line' && <span className="muted"> · click points, click the first point to close, Esc to finish</span>}
+          {tool === 'rect' && <span className="muted"> · click two opposite corners</span>}
+        </div>
+      )}
     </div>
   );
 }

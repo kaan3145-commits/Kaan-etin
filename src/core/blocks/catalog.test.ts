@@ -40,13 +40,13 @@ describe('block catalog', () => {
     expect(BLOCK_CATALOG.map((d) => d.hotkey)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(BLOCK_CATALOG.map((d) => d.nameTr)).toEqual([
       'Alt dolap',
-      'Ust dolap',
+      'Üst dolap',
       'Boy dolap',
-      'Cekmeceli modul',
+      'Çekmeceli modül',
       'Duvar paneli',
-      'Duvar rafi',
-      'Nis / acik raf',
-      'Tezgah',
+      'Duvar rafı',
+      'Niş / açık raf',
+      'Tezgâh',
     ]);
     for (const d of BLOCK_CATALOG) expect(d.name.length).toBeGreaterThan(0);
   });

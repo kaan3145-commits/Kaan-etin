@@ -1,6 +1,8 @@
 import { layoutSheet } from '../../core/drawing/projection';
+import { cutListToCsv, deriveCutList } from '../../core/export/cutlist';
 import { sheetToDxf } from '../../core/export/dxf';
 import { sheetToSvg } from '../../core/export/svg';
+import { allFacades } from '../../core/model/query';
 import { exportGlb } from '../../render/glb';
 import { getDrawings, getModel } from '../../state/derived';
 import { useStore } from '../../state/store';
@@ -20,6 +22,13 @@ export function exportDxf() {
 export function exportSvg() {
   const { drawings, base } = current();
   downloadBlob(sheetToSvg(layoutSheet(drawings)), `${base}.svg`, 'image/svg+xml');
+}
+
+/** Boards of every façade of the project, grouped by material and size. */
+export function exportCutList() {
+  const { doc, base } = current();
+  const rows = deriveCutList(allFacades(doc).map((f) => getModel(doc, f.id)));
+  downloadBlob(cutListToCsv(rows), `${base}-cutlist.csv`, 'text/csv;charset=utf-8');
 }
 
 export function saveProject() {

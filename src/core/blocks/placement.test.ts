@@ -703,6 +703,110 @@ describe('resolvePlacement: slide, fit and seat', () => {
   });
 });
 
+describe('resolvePlacement: a skin never seats on a skin brick', () => {
+  it('slides a panel beside the panel brick under the cursor instead of mounting in front of it', () => {
+    // end panel at 3600..4200: wherever the cursor is over it, the ghost takes the slot on its left
+    const end = [brick('panel', 3600)];
+    for (const x of [3600, 3700, 3900, 4100, 4200, 4500]) {
+      const p = place('panel', x, 1400, end);
+      expect(p).toMatchObject({ status: 'ok', rect: { x: 3000, z: 0, width: 600, height: 2800 }, standoff: 0, snapX: 'contact' });
+      expect(p.clearance).toEqual({ left: 3000, right: 0 });
+      expect(p.guides).toContainEqual({ axis: 'x', at: 3600, kind: 'contact' });
+    }
+    // mid-wall it goes to the nearer side, a tie to the right
+    const mid = [brick('panel', 1800)];
+    expect(place('panel', 1900, 1400, mid)).toMatchObject({ status: 'ok', rect: { x: 1200 }, standoff: 0 });
+    expect(place('panel', 2300, 1400, mid)).toMatchObject({ status: 'ok', rect: { x: 2400 }, standoff: 0 });
+    expect(place('panel', 2100, 1400, mid)).toMatchObject({ status: 'ok', rect: { x: 2400 }, standoff: 0 });
+    // free placement and a ghost of another thickness follow the same rule
+    expect(place('panel', 2000.4, 900, mid, { free: true })).toMatchObject({ status: 'ok', rect: { x: 1200 }, standoff: 0, snapX: 'contact' });
+    expect(place('panel', 1900, 1400, mid, { depth: 40 })).toMatchObject({ status: 'ok', rect: { x: 1200 }, standoff: 0 });
+    expect(place('panel', 1900, 1400, [brick('panel', 1800, { depth: 40 })])).toMatchObject({ status: 'ok', rect: { x: 1200 }, standoff: 0 });
+  });
+
+  it('keeps seating on lambri, but not on a panel brick that is seated there', () => {
+    // a panel brick at 1700..2300 in front of the lambri of the shipped example: y -36..-18
+    const boxes = [...collectObstacles(exampleModel()), brick('panel', 1700, { standoff: 18 })];
+    const p = resolvePlacement(input('panel', 2000, 1400, boxes));
+    expect(p).toMatchObject({ status: 'ok', rect: { x: 2300, width: 600, height: 2800 }, standoff: 18, snapX: 'contact' });
+    expect(hits(p.rect, yOf(18, 18), boxes)).toBe(false);
+    // a cabinet over the same panel brick mounts in front of both skins
+    expect(resolvePlacement(input('lowerCabinet', 2000, 300, boxes))).toMatchObject({ status: 'ok', rect: { x: 1700 }, standoff: 36 });
+  });
+
+  it('still mounts every other brick in front of the panel brick under the cursor', () => {
+    const end = [brick('panel', 3600)];
+    expect(place('lowerCabinet', 3900, 400, end)).toMatchObject({
+      status: 'ok',
+      rect: { x: 3600, z: 0, width: 600, height: 820 },
+      standoff: 18,
+    });
+    const others = BLOCK_CATALOG.filter((d) => !d.skin);
+    expect(others).toHaveLength(7);
+    for (const d of others) {
+      const p = place(d.type, 3900, 1400, end);
+      expect(p).toMatchObject({ status: 'ok', standoff: 18 });
+      expect(p.rect.x + p.rect.width).toBe(4200);
+    }
+  });
+
+  it('is blocked on a wall fully clad with panel bricks, and finds the one slot that is left', () => {
+    const full = run('panel', 0, 7);
+    for (const x of [-100, 300, 2100, 4199, 6000]) {
+      for (const over of [{}, { free: true }, { allowFit: false }, { depth: 40 }]) {
+        const p = place('panel', x, 1400, full, over);
+        expect(p).toMatchObject({ status: 'blocked', reason: NO_SPACE, standoff: 0, clearance: { left: 0, right: 0 } });
+        expect(Object.values(p.rect).every(Number.isFinite)).toBe(true);
+      }
+    }
+    // cabinets still stand in front of the cladding
+    expect(place('lowerCabinet', 2100, 400, full)).toMatchObject({ status: 'ok', rect: { x: 1800 }, standoff: 18 });
+
+    const six = run('panel', 0, 6);
+    expect(place('panel', 300, 1400, six)).toMatchObject({ status: 'ok', rect: { x: 3600, width: 600 }, standoff: 0 });
+    // a 300 mm gap takes a fitted panel under the cursor; from over a panel there is no slot of the ghost width
+    const gap = [...six, brick('panel', 3900, { width: 300 })];
+    expect(place('panel', 3700, 1400, gap)).toMatchObject({ status: 'fit', rect: { x: 3600, width: 300 }, standoff: 0 });
+    expect(place('panel', 300, 1400, gap)).toMatchObject({ status: 'blocked', reason: NO_SPACE, standoff: 0 });
+  });
+
+  it('never leaves a panel ghost over a panel brick, whatever the cursor, thickness or mode', () => {
+    // a bare wall with panel bricks of two thicknesses and a cabinet seated on one of them
+    const wall = [
+      brick('panel', 600),
+      brick('panel', 1200, { depth: 30 }),
+      brick('panel', 3000, { width: 450 }),
+      brick('lowerCabinet', 600, { standoff: 18 }),
+    ];
+    const skins = wall.filter((b) => b.seat);
+    expect(skins).toHaveLength(3);
+    const problems: string[] = [];
+    let legal = 0;
+    let slid = 0;
+    for (const depth of [8, 18, 40]) {
+      for (const free of [false, true]) {
+        for (const allowFit of [false, true]) {
+          for (let x = -200; x <= 4400; x += 37) {
+            const p = place('panel', x, 1400, wall, { depth, free, allowFit });
+            const tag = `depth=${depth} free=${free} fit=${allowFit} x=${x} -> ${p.status} ${JSON.stringify(p.rect)} s=${p.standoff}`;
+            if (p.standoff !== 0) problems.push(`seated: ${tag}`);
+            if (p.status === 'blocked') continue;
+            legal++;
+            const r = p.rect;
+            if (skins.some((b) => Math.min(r.x + r.width, b.x1) - Math.max(r.x, b.x0) > 1e-6)) problems.push(`over a skin: ${tag}`);
+            if (hits(r, yOf(0, depth), wall)) problems.push(`collides: ${tag}`);
+            if (skins.some((b) => x >= b.x0 && x <= b.x1)) slid++;
+          }
+        }
+      }
+    }
+    expect(problems.slice(0, 10)).toEqual([]);
+    expect(legal).toBeGreaterThan(1000);
+    // cursors over a panel brick are part of the sample
+    expect(slid).toBeGreaterThan(300);
+  });
+});
+
 describe('resolvePlacement: totality on a furnished wall', () => {
   /** Lambri on the left third, a deep beam, bricks on and off the lambri, a skin brick and a 150 mm gap. */
   const FURNISHED: Box[] = [
@@ -750,7 +854,9 @@ describe('resolvePlacement: totality on a furnished wall', () => {
             if (!(r.width > 0 && r.height > 0)) problems.push(`empty: ${tag}`);
             if (r.x < 0 || r.z < 0 || r.x + r.width > FACADE.width + 1e-6 || r.z + r.height > FACADE.height + 1e-6) problems.push(`outside: ${tag}`);
             if (hits(r, yOf(p.standoff, i.depth), FURNISHED)) problems.push(`collides: ${tag}`);
-            if (p.standoff !== seatStandoff(r, Math.min(Math.max(x, 0), FACADE.width), FURNISHED)) problems.push(`wrong seat: ${tag}`);
+            // a skin ghost seats on the lambri only: skin bricks are obstacles to it
+            const seats = d.skin ? FURNISHED.filter((b) => b.kind === 'solid') : FURNISHED;
+            if (p.standoff !== seatStandoff(r, Math.min(Math.max(x, 0), FACADE.width), seats)) problems.push(`wrong seat: ${tag}`);
             if (i.height !== null && r.height !== i.height) problems.push(`height changed: ${tag}`);
             if (p.status === 'ok' && r.width !== i.width) problems.push(`width changed: ${tag}`);
             if (p.status === 'fit' && !(allowFit && r.width < i.width && r.width >= d.width.min)) problems.push(`bad fit: ${tag}`);

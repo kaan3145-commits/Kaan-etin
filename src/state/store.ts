@@ -519,8 +519,9 @@ export const useStore = create<State>((set, get) => {
       }
       const brush = from?.block.type === type ? brushOf(def, from) : brushes.get(type) ?? defaultBrush(def);
       brushes.set(type, brush);
-      // A new brush starts a new row: the ghost follows the pointer again.
-      set({ tool: 'brick', selection: null, brush, ...ghostAt({ ...get(), brush, chain: null }, pointer) });
+      // A new brush starts a new row: the ghost follows the pointer again. Nothing is hovered while
+      // placing, so a highlight from select mode (the brick whose + was clicked) must not stay behind.
+      set({ tool: 'brick', selection: null, hover: null, brush, ...ghostAt({ ...get(), brush, chain: null }, pointer) });
     },
 
     setBrush(patch) {
