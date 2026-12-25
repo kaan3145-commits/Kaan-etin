@@ -1,13 +1,13 @@
 {
   "format": "kad.geometry-engine",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "revision": 0,
   "units": "mm",
   "createdAt": "2026-01-01T00:00:00.000Z",
   "modifiedAt": "2026-01-01T00:00:00.000Z",
   "project": {
     "kind": "project",
-    "id": "prj_d055c66ac61",
+    "id": "prj_01",
     "parentId": null,
     "name": "Wall paneling — milestone 1",
     "rev": 0,
@@ -72,15 +72,15 @@
     "spaces": [
       {
         "kind": "space",
-        "id": "spc_8c79f758002",
-        "parentId": "prj_d055c66ac61",
+        "id": "spc_01",
+        "parentId": "prj_01",
         "name": "Space 01",
         "rev": 0,
         "facades": [
           {
             "kind": "facade",
-            "id": "fac_f1a69f84a83",
-            "parentId": "spc_8c79f758002",
+            "id": "fac_01",
+            "parentId": "spc_01",
             "name": "Façade A",
             "rev": 1,
             "width": 4200,
@@ -97,15 +97,15 @@
               {
                 "kind": "region",
                 "source": "panelSystem",
-                "id": "reg_9a8afbd9c17",
-                "parentId": "fac_f1a69f84a83",
+                "id": "reg_01",
+                "parentId": "fac_01",
                 "name": "Wall panels",
                 "rev": 0,
                 "semantic": "panel",
                 "material": "mat_oak",
                 "visible": true,
                 "extrude": {
-                  "id": "fea_9e28f616498",
+                  "id": "fea_01",
                   "type": "extrude",
                   "thickness": 18,
                   "standoff": 0
@@ -131,19 +131,19 @@
             ],
             "drawings": [
               {
-                "id": "drw_14cd3218364",
+                "id": "drw_01",
                 "type": "elevation",
                 "name": "Front elevation",
                 "scale": 20
               },
               {
-                "id": "drw_61b9d140f15",
+                "id": "drw_02",
                 "type": "plan",
                 "name": "Plan",
                 "scale": 20
               },
               {
-                "id": "drw_04ed7074b76",
+                "id": "drw_03",
                 "type": "section",
                 "name": "Section A-A",
                 "scale": 20,

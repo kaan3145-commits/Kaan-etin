@@ -1,0 +1,15 @@
+Part;Qty;L (mm);W (mm);T (mm);Material
+Wall panel;1;2800;597;18;Oak veneer
+Door;1;2077;597;18;Oak veneer
+Door;10;717;597;18;Oak veneer
+Countertop;1;3000;600;40;Travertine
+Side;2;2080;560;18;White lacquer
+Side;10;720;560;18;White lacquer
+Side;10;720;320;18;White lacquer
+Kick;6;600;100;18;White lacquer
+Bottom, Top;12;564;560;18;White lacquer
+Shelf;9;564;532;18;White lacquer
+Bottom, Top;10;564;320;18;White lacquer
+Shelf;10;564;292;18;White lacquer
+Back;1;2044;564;8;White lacquer
+Back;10;684;564;8;White lacquer

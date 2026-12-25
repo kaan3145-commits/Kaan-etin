@@ -1,8 +1,13 @@
 import { produce } from 'immer';
+import { defaultParams, getBlockDef } from '../blocks/catalog';
+import { validateBlocks } from '../blocks/geometry';
+import type { Range } from '../blocks/types';
+import { EPS, round6 } from '../geometry/vec';
 import { createId } from '../model/ids';
 import { allFacades } from '../model/query';
 import { solveSketch } from '../sketch/constraints';
 import type {
+  BlockRegion,
   Constraint,
   DrawingDef,
   EntityBase,
@@ -47,12 +52,30 @@ function facadeOf(d: KadDocument, id: Id): Facade {
   return f;
 }
 
-function regionOf(d: KadDocument, id: Id): Region {
-  for (const f of allFacades(d)) {
-    const r = f.regions.find((x) => x.id === id);
-    if (r) return r;
+function locate(d: KadDocument, id: Id): { facade: Facade; region: Region } {
+  for (const facade of allFacades(d)) {
+    const region = facade.regions.find((x) => x.id === id);
+    if (region) return { facade, region };
   }
   throw new OpError(`Region ${id} not found`);
+}
+
+const regionOf = (d: KadDocument, id: Id): Region => locate(d, id).region;
+
+function blockOf(d: KadDocument, id: Id): { facade: Facade; region: BlockRegion } {
+  const { facade, region } = locate(d, id);
+  if (region.source !== 'block') throw new OpError('Region is not a brick');
+  return { facade, region };
+}
+
+/**
+ * The rule every brick operation keeps: a usable size inside the catalog range, inside
+ * the façade, no overlap with another brick. Called after the change; a throw makes
+ * `applyOp` discard the draft, so the document stays untouched.
+ */
+function checkBlocks(facade: Facade, ids: readonly Id[]): void {
+  const error = validateBlocks(facade, ids);
+  if (error) throw new OpError(error);
 }
 
 function sketchRegionOf(d: KadDocument, id: Id): SketchRegion {
@@ -131,6 +154,8 @@ export const setReferenceProps =
   };
 
 export const addRegion = (facadeId: Id, region: Region): Op => (d) => {
+  // bricks keep their placement rules whichever way they enter the document
+  if (region.source === 'block') return addBlocks(facadeId, [region])(d);
   const f = facadeOf(d, facadeId);
   if (f.regions.some((r) => r.id === region.id)) throw new OpError('Duplicate region id');
   f.regions.push({ ...region, parentId: f.id } as Region);
@@ -160,8 +185,9 @@ export const setRegionParams =
 export const setExtrude = (regionId: Id, patch: Partial<Pick<ExtrudeFeature, 'thickness' | 'standoff'>>): Op => (d) => {
   positive(patch.thickness, 'Thickness');
   if (patch.standoff !== undefined && !(patch.standoff >= 0)) throw new OpError('Standoff cannot be negative');
-  const r = regionOf(d, regionId);
+  const { facade, region: r } = locate(d, regionId);
   Object.assign(r.extrude, patch);
+  if (r.source === 'block') checkBlocks(facade, [r.id]);
   touch(r);
 };
 
@@ -169,6 +195,7 @@ export const setPattern =
   (regionId: Id, pattern: Omit<LinearPattern, 'id' | 'type'> | null, patternId: Id = createId('fea')): Op =>
   (d) => {
     const r = regionOf(d, regionId);
+    if (r.source === 'block') throw new OpError('Bricks cannot be patterned');
     if (pattern === null) r.pattern = null;
     else {
       if (!(pattern.count >= 1)) throw new OpError('Pattern count must be at least 1');
@@ -199,6 +226,105 @@ export const setPanelOverride = (regionId: Id, index: number, patch: PanelOverri
     else r.overrides[key] = merged;
   }
   touch(r);
+};
+
+// ---------------------------------------------------------------- bricks
+
+/** Adds bricks as one step: either all of them are valid and added, or none is. */
+export const addBlocks = (facadeId: Id, blocks: BlockRegion[]): Op => (d) => {
+  const f = facadeOf(d, facadeId);
+  if (blocks.length === 0) throw new OpError('No bricks to add');
+  const ids = new Set(allFacades(d).flatMap((x) => x.regions.map((r) => r.id)));
+  for (const b of blocks) {
+    if (b.source !== 'block') throw new OpError('Region is not a brick');
+    if (ids.has(b.id)) throw new OpError('Duplicate region id');
+    ids.add(b.id);
+    f.regions.push({ ...b, parentId: f.id });
+  }
+  checkBlocks(f, blocks.map((b) => b.id));
+  touch(f);
+};
+
+/** Moves, resizes or re-seats a brick. `depth` and `standoff` are the brick's extrude feature. */
+export const setBlock =
+  (
+    regionId: Id,
+    patch: Partial<{ x: Mm; z: Mm; width: Mm; height: Mm | null; depth: Mm; standoff: Mm; frontMaterial: Id | null }>,
+  ): Op =>
+  (d) => {
+    const { facade, region } = blockOf(d, regionId);
+    const { block, extrude } = region;
+    if (patch.x !== undefined) block.x = round6(patch.x);
+    if (patch.z !== undefined) block.z = round6(patch.z);
+    if (patch.width !== undefined) block.width = round6(patch.width);
+    if (patch.height !== undefined) block.height = patch.height === null ? null : round6(patch.height);
+    if (patch.depth !== undefined) extrude.thickness = round6(patch.depth);
+    if (patch.standoff !== undefined) extrude.standoff = round6(patch.standoff);
+    if (patch.frontMaterial !== undefined) block.frontMaterial = patch.frontMaterial;
+    checkBlocks(facade, [region.id]);
+    touch(region);
+  };
+
+/** Sets catalog parameters of a brick; keys and limits come from its catalog entry. */
+export const setBlockParams = (regionId: Id, patch: Record<string, number>): Op => (d) => {
+  const { facade, region } = blockOf(d, regionId);
+  const def = getBlockDef(region.block.type);
+  if (!def) throw new OpError(`Unknown brick type "${region.block.type}": its parameters cannot be edited`);
+  for (const [key, value] of Object.entries(patch)) {
+    if (!Object.hasOwn(def.params, key)) throw new OpError(`${def.name} has no parameter "${key}"`);
+    const p = def.params[key];
+    if (!(Number.isFinite(value) && value >= p.min && value <= p.max)) {
+      throw new OpError(`${p.label} must be between ${p.min} and ${p.max}`);
+    }
+    region.block.params[key] = round6(value);
+  }
+  checkBlocks(facade, [region.id]);
+  touch(region);
+};
+
+/**
+ * Turns a brick into another catalog type in place: id, x and materials stay, the width
+ * is clamped, height and depth are kept where the new type allows them, and parameters
+ * the two types share carry over.
+ */
+export const swapBlockType = (regionId: Id, type: string): Op => (d) => {
+  const { facade, region } = blockOf(d, regionId);
+  const def = getBlockDef(type);
+  if (!def) throw new OpError(`Unknown brick type "${type}"`);
+  const { block, extrude } = region;
+  if (block.type === type) return;
+
+  const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+  const inside = (v: Mm, r: Range) => v >= r.min - EPS && v <= r.max + EPS;
+  const before = { width: block.width, height: block.height, thickness: extrude.thickness };
+
+  // a name the user never changed follows the type
+  if (region.name === (getBlockDef(block.type)?.name ?? block.type)) region.name = def.name;
+  block.type = type;
+  block.width = clamp(block.width, def.width.min, def.width.max);
+  if (def.anchor === 'floor') block.z = 0;
+  else if (def.anchor === 'datum') block.z = def.defaultZ;
+  if (!inside(block.height ?? round6(facade.height - block.z), def.height)) {
+    block.height = def.toCeiling ? null : def.height.def;
+  }
+  if (!inside(extrude.thickness, def.depth)) extrude.thickness = def.depth.def;
+
+  const params = defaultParams(def);
+  for (const [key, p] of Object.entries(def.params)) {
+    const old = block.params[key];
+    if (Number.isFinite(old)) params[key] = clamp(old, p.min, p.max);
+  }
+  block.params = params;
+  region.semantic = def.semantic;
+
+  // a size the catalog substituted is an assumption, whatever the old value was
+  const after = { width: block.width, height: block.height, thickness: extrude.thickness };
+  for (const key of ['width', 'height', 'thickness'] as const) {
+    if (after[key] !== before[key]) region.provenance = { ...region.provenance, [key]: 'assumed' };
+  }
+
+  checkBlocks(facade, [region.id]);
+  touch(region);
 };
 
 // ---------------------------------------------------------------- sketch

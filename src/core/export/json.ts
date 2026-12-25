@@ -1,4 +1,4 @@
-import { DOCUMENT_FORMAT, SCHEMA_VERSION, type KadDocument } from '../model/types';
+import { DOCUMENT_FORMAT, SCHEMA_VERSION, type BlockParams, type KadDocument } from '../model/types';
 
 export class DocumentFormatError extends Error {}
 
@@ -9,7 +9,10 @@ export function serializeDocument(doc: KadDocument): string {
 type Migration = (raw: Record<string, unknown>) => Record<string, unknown>;
 
 /** Schema migrations keyed by the version they upgrade from. */
-const MIGRATIONS: Record<number, Migration> = {};
+const MIGRATIONS: Record<number, Migration> = {
+  // v2 adds block regions and the 'countertop' semantic; every v1 document is a valid v2 document.
+  1: (raw) => ({ ...raw, schemaVersion: 2 }),
+};
 
 function assert(cond: unknown, message: string): asserts cond {
   if (!cond) throw new DocumentFormatError(message);
@@ -59,12 +62,30 @@ export function parseDocument(text: string): KadDocument {
       for (const r of f.regions) {
         unique(r.id, 'Region');
         assert(r.parentId === f.id, `Region ${r.id} has a wrong parent.`);
-        assert(r.source === 'panelSystem' || r.source === 'sketch', `Region ${r.id} has an unknown source.`);
+        assert(
+          r.source === 'panelSystem' || r.source === 'sketch' || r.source === 'block',
+          `Region ${r.id} has an unknown source.`,
+        );
         if (r.source === 'sketch') {
           const pts = new Set(r.sketch.points.map((p) => p.id));
           for (const s of r.sketch.segments) {
             assert(pts.has(s.a) && pts.has(s.b), `Segment ${s.id} references a missing point.`);
           }
+        }
+        if (r.source === 'block') {
+          // The type is not checked against the catalog: bricks of an unknown type are kept as they are.
+          const b: BlockParams | undefined = r.block;
+          assert(b && typeof b === 'object', `Brick ${r.id} has no block definition.`);
+          assert(typeof b.type === 'string' && b.type.length > 0, `Brick ${r.id} has no type.`);
+          assert(
+            Number.isFinite(b.x) && Number.isFinite(b.z) && Number.isFinite(b.width) && b.width > 0,
+            `Brick ${r.id} has an invalid position or width.`,
+          );
+          assert(b.height === null || (Number.isFinite(b.height) && b.height > 0), `Brick ${r.id} has an invalid height.`);
+          assert(
+            b.params !== null && typeof b.params === 'object' && !Array.isArray(b.params),
+            `Brick ${r.id} has no parameters.`,
+          );
         }
       }
     }

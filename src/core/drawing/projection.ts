@@ -1,6 +1,7 @@
+import type { Box } from '../blocks/types';
 import { verticalLineIntervals } from '../geometry/polygon';
 import { type Box2, type Vec2, round6 } from '../geometry/vec';
-import type { DrawingDef } from '../model/types';
+import type { DrawingDef, Id } from '../model/types';
 import type { FacadeModel, Solid } from '../parametric/regenerate';
 import { explodeDimension, formatMm, hChain, hDim, vChain, vDim } from './dimensions';
 import { type Dimension, type Drawing, LAYERS, type Primitive, componentLayer } from './types';
@@ -47,12 +48,17 @@ export function drawingBounds(primitives: Primitive[], dims: Dimension[], scale:
 
 const visibleSolids = (m: FacadeModel): Solid[] => m.solids;
 const local = (m: FacadeModel) => m.facade.origin;
+/** Façade-local nominal boxes of the bricks. A brick is dimensioned by its box, not by the boards inside it. */
+const nominalBoxes = (m: FacadeModel): Box[] => m.blocks.map((b) => b.box);
 
 function title(text: string, x: number, y: number, scale: number): Primitive {
   return { type: 'text', at: { x, y }, text, height: 3.5 * scale, rotation: 0, align: 'left', layer: LAYERS.title };
 }
 
-/** Front elevation: orthographic projection onto the façade plane (X → x, Z → y). */
+/**
+ * Front elevation: orthographic projection onto the façade plane (X → x, Z → y).
+ * Of a brick only the parts flagged `show` are drawn.
+ */
 export function elevationDrawing(m: FacadeModel, def: DrawingDef): Drawing {
   const { width: W, height: H } = m.facade;
   const s = def.scale;
@@ -62,6 +68,8 @@ export function elevationDrawing(m: FacadeModel, def: DrawingDef): Drawing {
 
   const solids = visibleSolids(m);
   for (const sol of solids) {
+    // a brick shows its fronts and kick (or its open carcass), not the boards behind them
+    if (sol.part && !sol.part.show) continue;
     prims.push({
       type: 'polyline',
       points: sol.profile.map((p) => ({ x: round6(p.x + sol.origin.x - o.x), y: round6(p.y + sol.origin.z - o.z) })),
@@ -71,20 +79,23 @@ export function elevationDrawing(m: FacadeModel, def: DrawingDef): Drawing {
     });
   }
 
-  // Panel systems are chained along the bottom/left, free-sketched components along the
-  // top/right, so each chain reads as one set-out rather than a merge of unrelated edges.
+  // Panel systems are chained along the bottom/left, free-sketched components and bricks along
+  // the top/right, so each chain reads as one set-out rather than a merge of unrelated edges.
   const systemIds = new Set(m.facade.regions.filter((r) => r.source === 'panelSystem').map((r) => r.id));
-  const xStations = (list: Solid[]) => uniqSorted([0, W, ...list.flatMap((sl) => [sl.bbox.min.x - o.x, sl.bbox.max.x - o.x])]);
-  const zStations = (list: Solid[]) => uniqSorted([0, H, ...list.flatMap((sl) => [sl.bbox.min.z - o.z, sl.bbox.max.z - o.z])]);
+  const xStations = (list: Solid[], boxes: Box[] = []) =>
+    uniqSorted([0, W, ...list.flatMap((sl) => [sl.bbox.min.x - o.x, sl.bbox.max.x - o.x]), ...boxes.flatMap((b) => [b.x0, b.x1])]);
+  const zStations = (list: Solid[], boxes: Box[] = []) =>
+    uniqSorted([0, H, ...list.flatMap((sl) => [sl.bbox.min.z - o.z, sl.bbox.max.z - o.z]), ...boxes.flatMap((b) => [b.z0, b.z1])]);
   const systems = solids.filter((sl) => systemIds.has(sl.regionId));
-  const components = solids.filter((sl) => !systemIds.has(sl.regionId));
+  const components = solids.filter((sl) => !systemIds.has(sl.regionId) && !sl.part);
+  const boxes = nominalBoxes(m);
   const dims: Dimension[] = [
     ...hChain(xStations(systems), 0, -sp),
     hDim({ x: 0, y: 0 }, { x: W, y: 0 }, -2 * sp),
     ...vChain(zStations(systems), 0, -sp),
     vDim({ x: 0, y: 0 }, { x: 0, y: H }, -2 * sp),
-    ...hChain(xStations(components), H, H + 1.5 * sp),
-    ...vChain(zStations(components), W, W + sp),
+    ...hChain(xStations(components, boxes), H, H + 1.5 * sp),
+    ...vChain(zStations(components, boxes), W, W + sp),
   ];
 
   // section markers
@@ -108,14 +119,17 @@ export function elevationDrawing(m: FacadeModel, def: DrawingDef): Drawing {
   };
 }
 
-/** Plan: orthographic projection from above (X → x, Y → y). Wall body is at y ∈ [0, t]. */
+/**
+ * Plan: orthographic projection from above (X → x, Y → y). Wall body is at y ∈ [0, t].
+ * Each solid is drawn as its footprint, each brick as the footprint of its nominal box.
+ */
 export function planDrawing(m: FacadeModel, def: DrawingDef): Drawing {
   const { width: W, wallThickness: T } = m.facade;
   const s = def.scale;
   const sp = 8 * s;
   const o = local(m);
   const prims: Primitive[] = [{ type: 'polyline', points: rect(0, 0, W, T), closed: true, layer: LAYERS.wall, ref: m.wall.id }];
-  const solids = visibleSolids(m);
+  const solids = visibleSolids(m).filter((sl) => !sl.part);
   for (const sol of solids) {
     prims.push({
       type: 'polyline',
@@ -125,8 +139,20 @@ export function planDrawing(m: FacadeModel, def: DrawingDef): Drawing {
       ref: sol.id,
     });
   }
-  const minY = Math.min(0, ...solids.map((sl) => sl.bbox.min.y - o.y));
-  const ys = uniqSorted([0, T, ...solids.flatMap((sl) => [sl.bbox.min.y - o.y, sl.bbox.max.y - o.y])]);
+  // a brick is one footprint: the outline of its nominal box, not one rectangle per board
+  const semantics = new Map(m.facade.regions.map((r) => [r.id, r.semantic]));
+  for (const { regionId, box } of m.blocks) {
+    prims.push({
+      type: 'polyline',
+      points: rect(box.x0, box.y0, box.x1, box.y1).map((p) => ({ x: round6(p.x), y: round6(p.y) })),
+      closed: true,
+      layer: componentLayer(semantics.get(regionId) ?? 'generic'),
+      ref: regionId,
+    });
+  }
+  const boxes = nominalBoxes(m);
+  const minY = Math.min(0, ...solids.map((sl) => sl.bbox.min.y - o.y), ...boxes.map((b) => b.y0));
+  const ys = uniqSorted([0, T, ...solids.flatMap((sl) => [sl.bbox.min.y - o.y, sl.bbox.max.y - o.y]), ...boxes.flatMap((b) => [b.y0, b.y1])]);
   const dims: Dimension[] = [
     hDim({ x: 0, y: minY }, { x: W, y: minY }, minY - 1.5 * sp),
     ...vChain(ys, W, W + sp, true),
@@ -148,6 +174,7 @@ export function planDrawing(m: FacadeModel, def: DrawingDef): Drawing {
  * Vertical section at façade-local x = cutX, viewed from the right
  * (Y → x, Z → y). Cut faces are computed by intersecting each solid's profile
  * with the cutting plane, so non-rectangular profiles section correctly.
+ * Bricks are cut board by board.
  */
 export function sectionDrawing(m: FacadeModel, def: DrawingDef): Drawing {
   const { width: W, height: H, wallThickness: T } = m.facade;
@@ -158,6 +185,8 @@ export function sectionDrawing(m: FacadeModel, def: DrawingDef): Drawing {
   const prims: Primitive[] = [];
   const zStations: number[] = [0, H];
   const yStations: number[] = [0, T];
+  /** Bricks with at least one board in the cutting plane. */
+  const cutBlocks = new Set<Id>();
 
   if (cutX >= 0 && cutX <= W) {
     prims.push({ type: 'polyline', points: rect(0, 0, T, H), closed: true, layer: LAYERS.cut, ref: m.wall.id });
@@ -170,9 +199,18 @@ export function sectionDrawing(m: FacadeModel, def: DrawingDef): Drawing {
       const y0 = round6(sol.y0 + sol.origin.y - o.y);
       const y1 = round6(sol.y1 + sol.origin.y - o.y);
       prims.push({ type: 'polyline', points: rect(y0, zz0, y1, zz1), closed: true, layer: LAYERS.cut, ref: sol.id });
-      zStations.push(zz0, zz1);
-      yStations.push(y0, y1);
+      if (sol.part) cutBlocks.add(sol.regionId);
+      else {
+        zStations.push(zz0, zz1);
+        yStations.push(y0, y1);
+      }
     }
+  }
+  // every board of a brick is cut, but only its nominal box is dimensioned
+  for (const { regionId, box } of m.blocks) {
+    if (!cutBlocks.has(regionId)) continue;
+    zStations.push(box.z0, box.z1);
+    yStations.push(box.y0, box.y1);
   }
   const ys = uniqSorted(yStations);
   const zs = uniqSorted(zStations);

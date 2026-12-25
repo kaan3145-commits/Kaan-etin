@@ -28,6 +28,7 @@ export const LAYER_COLORS: Record<string, number> = {
   'KAD-NICHE': 4,
   'KAD-SHELF': 5,
   'KAD-CABINET': 6,
+  'KAD-COUNTERTOP': 2,
   'KAD-FRAME': 40,
   'KAD-GENERIC': 7,
 };

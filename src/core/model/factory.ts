@@ -1,8 +1,11 @@
+import { defaultParams, getBlockDef } from '../blocks/catalog';
+import { round6 } from '../geometry/vec';
 import { createId } from './ids';
 import { DEFAULT_MATERIALS } from './materials';
 import {
   DOCUMENT_FORMAT,
   SCHEMA_VERSION,
+  type BlockRegion,
   type DrawingDef,
   type Facade,
   type KadDocument,
@@ -148,5 +151,87 @@ export function createSketchRegion(
     pattern: null,
     sketch: { id: createId('skt'), points: [], segments: [], constraints: [] },
     provenance: { thickness: 'assumed', standoff: 'assumed' },
+  };
+}
+
+/**
+ * A brick of the given catalog type at a façade-local rectangle. Size, depth, materials
+ * and parameters default to the catalog entry; an unknown type gets a plain 18 mm box.
+ */
+export function createBlockRegion(
+  facadeId: Id,
+  type: string,
+  rect: { x: Mm; z: Mm; width: Mm; height: Mm | null },
+  opts: {
+    depth?: Mm;
+    standoff?: Mm;
+    material?: Id;
+    frontMaterial?: Id | null;
+    params?: Record<string, number>;
+    name?: string;
+  } = {},
+): BlockRegion {
+  const def = getBlockDef(type);
+  // Snapshot of the catalog parameters; for a known type only its own keys are stored.
+  const params: Record<string, number> = def ? defaultParams(def) : { ...opts.params };
+  if (def) {
+    for (const [key, value] of Object.entries(opts.params ?? {})) {
+      if (Object.hasOwn(def.params, key) && Number.isFinite(value)) params[key] = value;
+    }
+  }
+  return {
+    kind: 'region',
+    source: 'block',
+    id: createId('reg'),
+    parentId: facadeId,
+    name: opts.name ?? def?.name ?? type,
+    rev: 0,
+    semantic: def?.semantic ?? 'generic',
+    material: opts.material ?? def?.material ?? 'mat_white_lacquer',
+    visible: true,
+    extrude: {
+      id: createId('fea'),
+      type: 'extrude',
+      thickness: round6(opts.depth ?? def?.depth.def ?? 18),
+      standoff: round6(opts.standoff ?? 0),
+    },
+    pattern: null,
+    block: {
+      type,
+      x: round6(rect.x),
+      z: round6(rect.z),
+      width: round6(rect.width),
+      height: rect.height === null ? null : round6(rect.height),
+      frontMaterial: opts.frontMaterial !== undefined ? opts.frontMaterial : def?.frontMaterial ?? null,
+      params,
+    },
+    provenance: { width: 'assumed', height: 'assumed', thickness: 'assumed', standoff: 'derived' },
+  };
+}
+
+/**
+ * Copy of a brick at a new position (optionally a new size) with fresh region and
+ * feature ids. Everything else is kept, except that the copy is always visible.
+ */
+export function cloneBlockRegion(
+  src: BlockRegion,
+  rect: { x: Mm; z: Mm; width?: Mm; height?: Mm | null },
+): BlockRegion {
+  return {
+    ...src,
+    id: createId('reg'),
+    rev: 0,
+    visible: true,
+    extrude: { ...src.extrude, id: createId('fea') },
+    block: {
+      ...src.block,
+      x: round6(rect.x),
+      z: round6(rect.z),
+      width: round6(rect.width ?? src.block.width),
+      height: rect.height === undefined ? src.block.height : rect.height === null ? null : round6(rect.height),
+      params: { ...src.block.params },
+    },
+    ...(src.provenance ? { provenance: { ...src.provenance } } : {}),
+    ...(src.dna ? { dna: JSON.parse(JSON.stringify(src.dna)) as BlockRegion['dna'] } : {}),
   };
 }

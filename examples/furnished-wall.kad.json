@@ -1,0 +1,604 @@
+{
+  "format": "kad.geometry-engine",
+  "schemaVersion": 2,
+  "revision": 0,
+  "units": "mm",
+  "createdAt": "2026-01-01T00:00:00.000Z",
+  "modifiedAt": "2026-01-01T00:00:00.000Z",
+  "project": {
+    "kind": "project",
+    "id": "prj_01",
+    "parentId": null,
+    "name": "Furnished wall — milestone 2",
+    "rev": 0,
+    "materials": [
+      {
+        "id": "mat_plaster",
+        "name": "Painted plaster",
+        "color": "#d9d6cf",
+        "roughness": 0.95,
+        "category": "plaster"
+      },
+      {
+        "id": "mat_oak",
+        "name": "Oak veneer",
+        "color": "#b48a5c",
+        "roughness": 0.7,
+        "category": "wood"
+      },
+      {
+        "id": "mat_walnut",
+        "name": "Walnut veneer",
+        "color": "#6e4b35",
+        "roughness": 0.65,
+        "category": "wood"
+      },
+      {
+        "id": "mat_white_lacquer",
+        "name": "White lacquer",
+        "color": "#efeee9",
+        "roughness": 0.35,
+        "category": "lacquer"
+      },
+      {
+        "id": "mat_anthracite",
+        "name": "Anthracite lacquer",
+        "color": "#3c3f43",
+        "roughness": 0.4,
+        "category": "lacquer"
+      },
+      {
+        "id": "mat_mdf",
+        "name": "Raw MDF",
+        "color": "#a08566",
+        "roughness": 0.9,
+        "category": "wood"
+      },
+      {
+        "id": "mat_travertine",
+        "name": "Travertine",
+        "color": "#cbbba0",
+        "roughness": 0.8,
+        "category": "stone"
+      },
+      {
+        "id": "mat_brass",
+        "name": "Brushed brass",
+        "color": "#b5964f",
+        "roughness": 0.35,
+        "category": "metal"
+      }
+    ],
+    "spaces": [
+      {
+        "kind": "space",
+        "id": "spc_01",
+        "parentId": "prj_01",
+        "name": "Space 01",
+        "rev": 0,
+        "facades": [
+          {
+            "kind": "facade",
+            "id": "fac_01",
+            "parentId": "spc_01",
+            "name": "Façade A",
+            "rev": 5,
+            "width": 4200,
+            "height": 2800,
+            "origin": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "wallThickness": 150,
+            "wallMaterial": "mat_plaster",
+            "reference": null,
+            "regions": [
+              {
+                "kind": "region",
+                "source": "block",
+                "id": "reg_01",
+                "parentId": "fac_01",
+                "name": "Tall cabinet",
+                "rev": 0,
+                "semantic": "cabinet",
+                "material": "mat_white_lacquer",
+                "visible": true,
+                "extrude": {
+                  "id": "fea_01",
+                  "type": "extrude",
+                  "thickness": 580,
+                  "standoff": 0
+                },
+                "pattern": null,
+                "block": {
+                  "type": "tallCabinet",
+                  "x": 0,
+                  "z": 0,
+                  "width": 600,
+                  "height": 2180,
+                  "frontMaterial": "mat_oak",
+                  "params": {
+                    "plinth": 100,
+                    "shelves": 4,
+                    "doors": 0
+                  }
+                },
+                "provenance": {
+                  "width": "assumed",
+                  "height": "assumed",
+                  "thickness": "assumed",
+                  "standoff": "derived"
+                }
+              },
+              {
+                "kind": "region",
+                "source": "block",
+                "id": "reg_02",
+                "parentId": "fac_01",
+                "name": "Wall panel",
+                "rev": 0,
+                "semantic": "panel",
+                "material": "mat_oak",
+                "visible": true,
+                "extrude": {
+                  "id": "fea_02",
+                  "type": "extrude",
+                  "thickness": 18,
+                  "standoff": 0
+                },
+                "pattern": null,
+                "block": {
+                  "type": "panel",
+                  "x": 3600,
+                  "z": 0,
+                  "width": 600,
+                  "height": null,
+                  "frontMaterial": null,
+                  "params": {
+                    "joint": 3
+                  }
+                },
+                "provenance": {
+                  "width": "assumed",
+                  "height": "assumed",
+                  "thickness": "assumed",
+                  "standoff": "derived"
+                }
+              },
+              {
+                "kind": "region",
+                "source": "block",
+                "id": "reg_03",
+                "parentId": "fac_01",
+                "name": "Lower cabinet",
+                "rev": 0,
+                "semantic": "cabinet",
+                "material": "mat_white_lacquer",
+                "visible": true,
+                "extrude": {
+                  "id": "fea_03",
+                  "type": "extrude",
+                  "thickness": 580,
+                  "standoff": 0
+                },
+                "pattern": null,
+                "block": {
+                  "type": "lowerCabinet",
+                  "x": 600,
+                  "z": 0,
+                  "width": 600,
+                  "height": 820,
+                  "frontMaterial": "mat_oak",
+                  "params": {
+                    "plinth": 100,
+                    "shelves": 1,
+                    "doors": 0
+                  }
+                },
+                "provenance": {
+                  "width": "assumed",
+                  "height": "assumed",
+                  "thickness": "assumed",
+                  "standoff": "derived"
+                }
+              },
+              {
+                "kind": "region",
+                "source": "block",
+                "id": "reg_04",
+                "parentId": "fac_01",
+                "name": "Lower cabinet",
+                "rev": 0,
+                "semantic": "cabinet",
+                "material": "mat_white_lacquer",
+                "visible": true,
+                "extrude": {
+                  "id": "fea_04",
+                  "type": "extrude",
+                  "thickness": 580,
+                  "standoff": 0
+                },
+                "pattern": null,
+                "block": {
+                  "type": "lowerCabinet",
+                  "x": 1200,
+                  "z": 0,
+                  "width": 600,
+                  "height": 820,
+                  "frontMaterial": "mat_oak",
+                  "params": {
+                    "plinth": 100,
+                    "shelves": 1,
+                    "doors": 0
+                  }
+                },
+                "provenance": {
+                  "width": "assumed",
+                  "height": "assumed",
+                  "thickness": "assumed",
+                  "standoff": "derived"
+                }
+              },
+              {
+                "kind": "region",
+                "source": "block",
+                "id": "reg_05",
+                "parentId": "fac_01",
+                "name": "Lower cabinet",
+                "rev": 0,
+                "semantic": "cabinet",
+                "material": "mat_white_lacquer",
+                "visible": true,
+                "extrude": {
+                  "id": "fea_05",
+                  "type": "extrude",
+                  "thickness": 580,
+                  "standoff": 0
+                },
+                "pattern": null,
+                "block": {
+                  "type": "lowerCabinet",
+                  "x": 1800,
+                  "z": 0,
+                  "width": 600,
+                  "height": 820,
+                  "frontMaterial": "mat_oak",
+                  "params": {
+                    "plinth": 100,
+                    "shelves": 1,
+                    "doors": 0
+                  }
+                },
+                "provenance": {
+                  "width": "assumed",
+                  "height": "assumed",
+                  "thickness": "assumed",
+                  "standoff": "derived"
+                }
+              },
+              {
+                "kind": "region",
+                "source": "block",
+                "id": "reg_06",
+                "parentId": "fac_01",
+                "name": "Lower cabinet",
+                "rev": 0,
+                "semantic": "cabinet",
+                "material": "mat_white_lacquer",
+                "visible": true,
+                "extrude": {
+                  "id": "fea_06",
+                  "type": "extrude",
+                  "thickness": 580,
+                  "standoff": 0
+                },
+                "pattern": null,
+                "block": {
+                  "type": "lowerCabinet",
+                  "x": 2400,
+                  "z": 0,
+                  "width": 600,
+                  "height": 820,
+                  "frontMaterial": "mat_oak",
+                  "params": {
+                    "plinth": 100,
+                    "shelves": 1,
+                    "doors": 0
+                  }
+                },
+                "provenance": {
+                  "width": "assumed",
+                  "height": "assumed",
+                  "thickness": "assumed",
+                  "standoff": "derived"
+                }
+              },
+              {
+                "kind": "region",
+                "source": "block",
+                "id": "reg_07",
+                "parentId": "fac_01",
+                "name": "Lower cabinet",
+                "rev": 0,
+                "semantic": "cabinet",
+                "material": "mat_white_lacquer",
+                "visible": true,
+                "extrude": {
+                  "id": "fea_07",
+                  "type": "extrude",
+                  "thickness": 580,
+                  "standoff": 0
+                },
+                "pattern": null,
+                "block": {
+                  "type": "lowerCabinet",
+                  "x": 3000,
+                  "z": 0,
+                  "width": 600,
+                  "height": 820,
+                  "frontMaterial": "mat_oak",
+                  "params": {
+                    "plinth": 100,
+                    "shelves": 1,
+                    "doors": 0
+                  }
+                },
+                "provenance": {
+                  "width": "assumed",
+                  "height": "assumed",
+                  "thickness": "assumed",
+                  "standoff": "derived"
+                }
+              },
+              {
+                "kind": "region",
+                "source": "block",
+                "id": "reg_08",
+                "parentId": "fac_01",
+                "name": "Upper cabinet",
+                "rev": 0,
+                "semantic": "cabinet",
+                "material": "mat_white_lacquer",
+                "visible": true,
+                "extrude": {
+                  "id": "fea_08",
+                  "type": "extrude",
+                  "thickness": 340,
+                  "standoff": 0
+                },
+                "pattern": null,
+                "block": {
+                  "type": "upperCabinet",
+                  "x": 600,
+                  "z": 1460,
+                  "width": 600,
+                  "height": 720,
+                  "frontMaterial": "mat_oak",
+                  "params": {
+                    "plinth": 0,
+                    "shelves": 2,
+                    "doors": 0
+                  }
+                },
+                "provenance": {
+                  "width": "assumed",
+                  "height": "assumed",
+                  "thickness": "assumed",
+                  "standoff": "derived"
+                }
+              },
+              {
+                "kind": "region",
+                "source": "block",
+                "id": "reg_09",
+                "parentId": "fac_01",
+                "name": "Upper cabinet",
+                "rev": 0,
+                "semantic": "cabinet",
+                "material": "mat_white_lacquer",
+                "visible": true,
+                "extrude": {
+                  "id": "fea_09",
+                  "type": "extrude",
+                  "thickness": 340,
+                  "standoff": 0
+                },
+                "pattern": null,
+                "block": {
+                  "type": "upperCabinet",
+                  "x": 1200,
+                  "z": 1460,
+                  "width": 600,
+                  "height": 720,
+                  "frontMaterial": "mat_oak",
+                  "params": {
+                    "plinth": 0,
+                    "shelves": 2,
+                    "doors": 0
+                  }
+                },
+                "provenance": {
+                  "width": "assumed",
+                  "height": "assumed",
+                  "thickness": "assumed",
+                  "standoff": "derived"
+                }
+              },
+              {
+                "kind": "region",
+                "source": "block",
+                "id": "reg_10",
+                "parentId": "fac_01",
+                "name": "Upper cabinet",
+                "rev": 0,
+                "semantic": "cabinet",
+                "material": "mat_white_lacquer",
+                "visible": true,
+                "extrude": {
+                  "id": "fea_10",
+                  "type": "extrude",
+                  "thickness": 340,
+                  "standoff": 0
+                },
+                "pattern": null,
+                "block": {
+                  "type": "upperCabinet",
+                  "x": 1800,
+                  "z": 1460,
+                  "width": 600,
+                  "height": 720,
+                  "frontMaterial": "mat_oak",
+                  "params": {
+                    "plinth": 0,
+                    "shelves": 2,
+                    "doors": 0
+                  }
+                },
+                "provenance": {
+                  "width": "assumed",
+                  "height": "assumed",
+                  "thickness": "assumed",
+                  "standoff": "derived"
+                }
+              },
+              {
+                "kind": "region",
+                "source": "block",
+                "id": "reg_11",
+                "parentId": "fac_01",
+                "name": "Upper cabinet",
+                "rev": 0,
+                "semantic": "cabinet",
+                "material": "mat_white_lacquer",
+                "visible": true,
+                "extrude": {
+                  "id": "fea_11",
+                  "type": "extrude",
+                  "thickness": 340,
+                  "standoff": 0
+                },
+                "pattern": null,
+                "block": {
+                  "type": "upperCabinet",
+                  "x": 2400,
+                  "z": 1460,
+                  "width": 600,
+                  "height": 720,
+                  "frontMaterial": "mat_oak",
+                  "params": {
+                    "plinth": 0,
+                    "shelves": 2,
+                    "doors": 0
+                  }
+                },
+                "provenance": {
+                  "width": "assumed",
+                  "height": "assumed",
+                  "thickness": "assumed",
+                  "standoff": "derived"
+                }
+              },
+              {
+                "kind": "region",
+                "source": "block",
+                "id": "reg_12",
+                "parentId": "fac_01",
+                "name": "Upper cabinet",
+                "rev": 0,
+                "semantic": "cabinet",
+                "material": "mat_white_lacquer",
+                "visible": true,
+                "extrude": {
+                  "id": "fea_12",
+                  "type": "extrude",
+                  "thickness": 340,
+                  "standoff": 0
+                },
+                "pattern": null,
+                "block": {
+                  "type": "upperCabinet",
+                  "x": 3000,
+                  "z": 1460,
+                  "width": 600,
+                  "height": 720,
+                  "frontMaterial": "mat_oak",
+                  "params": {
+                    "plinth": 0,
+                    "shelves": 2,
+                    "doors": 0
+                  }
+                },
+                "provenance": {
+                  "width": "assumed",
+                  "height": "assumed",
+                  "thickness": "assumed",
+                  "standoff": "derived"
+                }
+              },
+              {
+                "kind": "region",
+                "source": "block",
+                "id": "reg_13",
+                "parentId": "fac_01",
+                "name": "Countertop",
+                "rev": 0,
+                "semantic": "countertop",
+                "material": "mat_travertine",
+                "visible": true,
+                "extrude": {
+                  "id": "fea_13",
+                  "type": "extrude",
+                  "thickness": 600,
+                  "standoff": 0
+                },
+                "pattern": null,
+                "block": {
+                  "type": "countertop",
+                  "x": 600,
+                  "z": 820,
+                  "width": 3000,
+                  "height": 40,
+                  "frontMaterial": null,
+                  "params": {}
+                },
+                "provenance": {
+                  "width": "assumed",
+                  "height": "assumed",
+                  "thickness": "assumed",
+                  "standoff": "derived"
+                }
+              }
+            ],
+            "drawings": [
+              {
+                "id": "drw_01",
+                "type": "elevation",
+                "name": "Front elevation",
+                "scale": 20
+              },
+              {
+                "id": "drw_02",
+                "type": "plan",
+                "name": "Plan",
+                "scale": 20
+              },
+              {
+                "id": "drw_03",
+                "type": "section",
+                "name": "Section A-A",
+                "scale": 20,
+                "cutX": 2100
+              }
+            ],
+            "provenance": {
+              "width": "measured",
+              "height": "measured",
+              "wallThickness": "assumed"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

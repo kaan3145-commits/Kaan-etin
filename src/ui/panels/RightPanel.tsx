@@ -443,7 +443,7 @@ export function RightPanel() {
     body = (
       <>
         <RegionCommon region={r} materials={materials} />
-        {r.source === 'panelSystem' ? <PanelSystemProps region={r} model={model} /> : <SketchProps region={r} />}
+        {r.source === 'panelSystem' ? <PanelSystemProps region={r} model={model} /> : r.source === 'sketch' ? <SketchProps region={r} /> : null}
       </>
     );
   } else if (selection?.kind === 'solid') {

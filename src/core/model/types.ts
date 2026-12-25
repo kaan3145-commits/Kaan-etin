@@ -21,7 +21,7 @@ export type Id = string;
 export type Mm = number;
 
 export const DOCUMENT_FORMAT = 'kad.geometry-engine' as const;
-export const SCHEMA_VERSION = 1 as const;
+export const SCHEMA_VERSION = 2 as const;
 
 /**
  * Where a parameter value came from. Values that were not measured must stay
@@ -47,7 +47,8 @@ export type SemanticType =
   | 'shelf'
   | 'cabinet'
   | 'frame'
-  | 'generic';
+  | 'generic'
+  | 'countertop';
 
 export const SEMANTIC_TYPES: SemanticType[] = [
   'panel',
@@ -57,6 +58,7 @@ export const SEMANTIC_TYPES: SemanticType[] = [
   'cabinet',
   'frame',
   'generic',
+  'countertop',
 ];
 
 /** Optional reference to upstream Product DNA output. Stored, never re-derived here. */
@@ -199,7 +201,33 @@ export interface SketchRegion extends RegionBase {
   sketch: Sketch;
 }
 
-export type Region = PanelSystemRegion | SketchRegion;
+/** A catalog brick: parts are derived from `type`, the box below and `params`. */
+export interface BlockParams {
+  /** Catalog id. Unknown ids are kept and regenerate as a placeholder box. */
+  type: string;
+  /** Façade-local bottom-left corner of the nominal box. */
+  x: Mm;
+  z: Mm;
+  width: Mm;
+  /** null → up to the ceiling: facade.height − z. */
+  height: Mm | null;
+  /** Doors and drawer fronts; null → region.material. */
+  frontMaterial: Id | null;
+  /** Full snapshot of the catalog entry's parameters at creation. */
+  params: Record<string, number>;
+}
+
+/**
+ * Overall depth (fronts included) is `extrude.thickness`; `region.material` is the body.
+ * Nominal box in façade-local y: [−(standoff + depth), −standoff].
+ */
+export interface BlockRegion extends RegionBase {
+  source: 'block';
+  pattern: null;
+  block: BlockParams;
+}
+
+export type Region = PanelSystemRegion | SketchRegion | BlockRegion;
 
 export interface SketchPoint {
   id: Id;
