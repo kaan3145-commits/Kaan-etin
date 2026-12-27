@@ -6,7 +6,7 @@ import { createWallPanelingExample } from '../core/examples/wallPaneling';
 import { createBlockRegion, createDocument, createFacade, createSketchRegion } from '../core/model/factory';
 import { firstFacade } from '../core/model/query';
 import type { BlockRegion, KadDocument } from '../core/model/types';
-import { addBlocks, addRegion, deleteRegion, setBlock } from '../core/ops/operations';
+import { addBlocks, addRegion, applyOp, deleteRegion, rectangleOp, setBlock, setFacadeParams } from '../core/ops/operations';
 import * as derived from './derived';
 import { getDrawings, getModel, getObstacles } from './modelCache';
 import { type PointerInput, useStore } from './store';
@@ -1100,5 +1100,60 @@ describe('store bricks: seating on the shipped wall-paneling example (acceptance
     s().armBrick('lowerCabinet');
     s().pointerAt(at(30, 300));
     expect(s().ghost).toMatchObject({ status: 'ok', standoff: 18, rects: [{ x: 0, z: 0, width: 600, height: 820 }] });
+  });
+});
+
+describe('store bricks: neighbours beside a wall skin over part of the wall', () => {
+  beforeEach(() => {
+    let doc = emptyWall();
+    const fid = firstFacade(doc).id;
+    const skin = createSketchRegion(fid, { name: 'Lambri', thickness: 18 });
+    doc = applyOp(doc, addRegion(fid, skin));
+    open(applyOp(doc, rectangleOp(skin.id, 1200, 0, 3000, 2800).op));
+  });
+  const placed = () => bricks().map((b) => [b.block.x, b.extrude.standoff]);
+
+  it('chains onto the skin instead of calling the row full', () => {
+    s().armBrick('lowerCabinet');
+    s().pointerAt(at(300, 300));
+    for (let k = 0; k < 2; k++) expect(s().commitGhost()).toBe(true);
+    expect(s().ghost).toMatchObject({ status: 'ok', standoff: 18, rects: [{ x: 1200 }] });
+    expect(s().commitGhost()).toBe(true);
+    expect(placed()).toEqual([[0, 0], [600, 0], [1200, 18]]);
+    expect(model().issues).toEqual([]);
+  });
+
+  it('adds a seated neighbour with one undo step', () => {
+    const brick = stamp('lowerCabinet', 600);
+    const before = s().past.length;
+    expect(s().addNeighbour(brick.id, 'right')).toBe(true);
+    expect(placed()).toEqual([[600, 0], [1200, 18]]);
+    expect(s().past).toHaveLength(before + 1);
+    expect(model().issues).toEqual([]);
+  });
+});
+
+describe('store bricks: a brick left outside by a wall resize', () => {
+  it('comes back with one inward nudge', () => {
+    open(emptyWall());
+    const brick = stamp('lowerCabinet', 3600);
+    expect(s().apply(setFacadeParams(facade().id, { width: 4000 }), 'Width')).toBe(true);
+    s().select({ kind: 'region', id: brick.id });
+    expect(s().nudgeSelection(-1, 0, true)).toBe(true);
+    expect(xs()).toEqual([3400]);
+    expect(model().issues).toEqual([]);
+  });
+});
+
+describe('store: a project file that cannot be regenerated', () => {
+  it('is refused and leaves the open document alone', () => {
+    open(emptyWall());
+    stamp('lowerCabinet', 0);
+    const raw = JSON.parse(s().serialize());
+    delete raw.project.spaces[0].facades[0].regions[0].extrude;
+    const { doc } = s();
+    expect(s().loadText(JSON.stringify(raw))).toBe(false);
+    expect(s().error).toMatch(/extrude/);
+    expect(s().doc).toBe(doc);
   });
 });

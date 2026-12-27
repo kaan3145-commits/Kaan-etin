@@ -17,6 +17,8 @@ import {
   resizeRect,
   resolvePlacement,
   seatStandoff,
+  slotRect,
+  slotStandoff,
   type Placement,
   type PlacementInput,
 } from './placement';
@@ -385,9 +387,9 @@ describe('resolvePlacement: anchors and z tiers', () => {
     // open unit top (raw 1310) to the shelf's underside at 1300
     expect(place('openUnit', 1000, 910, [shelf])).toMatchObject({ rect: { z: 500 }, snapZ: 'align' });
     expect(place('openUnit', 1000, 910, [shelf]).guides).toContainEqual({ axis: 'z', at: 1300, kind: 'align' });
-    // top (raw 1410) to the 1460 datum, exactly at the 50 mm radius; 2 mm further it is the grid
-    expect(place('openUnit', 1000, 1010)).toMatchObject({ rect: { z: 660 }, snapZ: 'datum' });
-    expect(place('openUnit', 1000, 1008)).toMatchObject({ rect: { z: 600 }, snapZ: 'grid' });
+    // top (raw 1420) to the 1460 datum, exactly at the 40 mm cap; 2 mm further it is the grid
+    expect(place('openUnit', 1000, 1020)).toMatchObject({ rect: { z: 660 }, snapZ: 'datum' });
+    expect(place('openUnit', 1000, 1018)).toMatchObject({ rect: { z: 600 }, snapZ: 'grid' });
     expect(place('openUnit', 1000, 712)).toMatchObject({ rect: { z: 300 }, snapZ: 'grid' });
     expect(place('openUnit', 1000, 712).guides.filter((g) => g.axis === 'z')).toEqual([]);
   });
@@ -423,11 +425,12 @@ describe('resolvePlacement: x tiers', () => {
     expect(place('lowerCabinet', 1560, 400, [upper]).guides).toContainEqual({ axis: 'x', at: 1230, kind: 'align' });
     // right edges align too
     expect(place('lowerCabinet', 1500, 400, [brick('upperCabinet', 1130, { width: 700 })])).toMatchObject({ rect: { x: 1230 }, snapX: 'align' });
-    // the alignment radius is 10 px (50 mm), the contact radius 16 px (80 mm)
-    expect(place('lowerCabinet', 1580, 400, [upper])).toMatchObject({ rect: { x: 1230 }, snapX: 'align' });
-    expect(place('lowerCabinet', 1582, 400, [upper])).toMatchObject({ rect: { x: 1300 }, snapX: 'grid' });
-    expect(place('lowerCabinet', 1978, 400, [brick('lowerCabinet', 1000)])).toMatchObject({ rect: { x: 1600 }, snapX: 'contact' });
-    expect(place('lowerCabinet', 1982, 400, [brick('lowerCabinet', 1000)])).toMatchObject({ rect: { x: 1700 }, snapX: 'grid' });
+    // at 0.25 px/mm the alignment radius is 10 px (40 mm), the contact radius 16 px (64 mm)
+    const zoom = { pxPerMm: 0.25 };
+    expect(place('lowerCabinet', 1570, 400, [upper], zoom)).toMatchObject({ rect: { x: 1230 }, snapX: 'align' });
+    expect(place('lowerCabinet', 1572, 400, [upper], zoom)).toMatchObject({ rect: { x: 1250 }, snapX: 'grid' });
+    expect(place('lowerCabinet', 1963, 400, [brick('lowerCabinet', 1000)], zoom)).toMatchObject({ rect: { x: 1600 }, snapX: 'contact' });
+    expect(place('lowerCabinet', 1966, 400, [brick('lowerCabinet', 1000)], zoom)).toMatchObject({ rect: { x: 1650 }, snapX: 'grid' });
   });
 
   it('butts the right edge of the ghost against the left edge of a neighbour', () => {
@@ -458,11 +461,12 @@ describe('resolvePlacement: zoom', () => {
     expect(place('lowerCabinet', 931, 400, [TALL], { pxPerMm: 1e9 })).toMatchObject({ rect: { x: 650 }, snapX: 'grid' });
   });
 
-  it('caps the radius at 45 % of the ghost when zoomed far out', () => {
-    for (const pxPerMm of [0.001, 1e-12, 0, -1, NaN]) {
-      // 0.45 x 600 = 270 mm
-      expect(place('lowerCabinet', 1170, 400, [TALL], { pxPerMm })).toMatchObject({ rect: { x: 600 }, snapX: 'contact' });
-      expect(place('lowerCabinet', 1180, 400, [TALL], { pxPerMm })).toMatchObject({ rect: { x: 900 }, snapX: 'grid' });
+  it('caps the radius at 75 mm, and at 45 % of a thin ghost, when zoomed far out', () => {
+    for (const pxPerMm of [0.09, 0.05, 0.001, 1e-12, 0, -1, NaN]) {
+      expect(place('lowerCabinet', 960, 400, [TALL], { pxPerMm })).toMatchObject({ rect: { x: 600 }, snapX: 'contact' });
+      expect(place('lowerCabinet', 975, 400, [TALL], { pxPerMm })).toMatchObject({ rect: { x: 600 }, snapX: 'contact' });
+      // the next grid steps beside a neighbour stay reachable
+      expect(place('lowerCabinet', 1000, 400, [TALL], { pxPerMm })).toMatchObject({ rect: { x: 700 }, snapX: 'grid' });
     }
     // a 40 mm shelf: 0.45 x 40 = 18 mm on z, whatever the zoom
     expect(place('shelf', 2000, 30, [], { pxPerMm: 0.001 })).toMatchObject({ rect: { z: 0 }, snapZ: 'support' });
@@ -688,9 +692,32 @@ describe('resolvePlacement: slide, fit and seat', () => {
   it('is blocked when the slot it slid to collides at its new seat', () => {
     const lambri = solid('lambri', 0, 1000, 0, 2800, 18, true);
     const seated = brick('lowerCabinet', 400, { standoff: 18 });
-    // at standoff 18 the panel brick at 1000..1600 is behind the row; off the lambri it is in the way
-    const p = place('lowerCabinet', 700, 300, [lambri, seated, brick('panel', 1000)]);
+    // a cabinet simply mounts on the panel brick it slid to; a skin cannot, so it is in the way
+    expect(place('lowerCabinet', 700, 300, [lambri, seated, brick('panel', 1000)])).toMatchObject({ status: 'ok', rect: { x: 1000 }, standoff: 18 });
+    const p = place('panel', 700, 1400, [lambri, brick('panel', 400, { standoff: 18 }), brick('panel', 1000)]);
     expect(p).toMatchObject({ status: 'blocked', reason: NO_SPACE });
+  });
+
+  it('drops the seat of a skin brick the ghost slid away from', () => {
+    const boxes = [brick('panel', 0, { width: 1000 }), brick('lowerCabinet', 400, { standoff: 18 })];
+    for (const x of [700, 1100]) {
+      expect(place('lowerCabinet', x, 300, boxes)).toMatchObject({ status: 'ok', rect: { x: 1000 }, standoff: 0 });
+    }
+    const wall = [brick('panel', 1800), brick('lowerCabinet', 1800, { standoff: 18 }), brick('lowerCabinet', 1200), brick('tallCabinet', 2400)];
+    expect(place('lowerCabinet', 2100, 300, wall)).toMatchObject({ status: 'ok', rect: { x: 3000 }, standoff: 0 });
+    // the next panel seats it again
+    const panels = [brick('panel', 1800), brick('panel', 2400), brick('lowerCabinet', 1800, { standoff: 18 })];
+    expect(place('lowerCabinet', 2100, 300, panels)).toMatchObject({ status: 'ok', rect: { x: 2400 }, standoff: 18 });
+  });
+
+  it('seats a neighbour slot on the wall skin behind it, never behind the brick it continues', () => {
+    const slot = slotRect({ x: 600, z: 0, width: 600, height: 820 }, 'right', { width: 600, height: 820 });
+    expect(slot).toEqual({ x: 1200, z: 0, width: 600, height: 820 });
+    const lambri = solid('lambri', 1200, 3000, 0, 2800, 18, true);
+    expect(slotStandoff(slot, 0, [lambri])).toBe(18);
+    expect(slotStandoff(slot, 30, [lambri])).toBe(30);
+    expect(slotStandoff(slot, 18, [])).toBe(18);
+    expect(slotStandoff(slot, 0, [brick('panel', 1200)])).toBe(0);
   });
 
   it('puts a dragged brick back where it is: every brick of the reference wall is a fixed point', () => {
@@ -856,7 +883,10 @@ describe('resolvePlacement: totality on a furnished wall', () => {
             if (hits(r, yOf(p.standoff, i.depth), FURNISHED)) problems.push(`collides: ${tag}`);
             // a skin ghost seats on the lambri only: skin bricks are obstacles to it
             const seats = d.skin ? FURNISHED.filter((b) => b.kind === 'solid') : FURNISHED;
-            if (p.standoff !== seatStandoff(r, Math.min(Math.max(x, 0), FACADE.width), seats)) problems.push(`wrong seat: ${tag}`);
+            const cx = Math.min(Math.max(x, 0), FACADE.width);
+            const under = cx >= r.x - 1e-6 && cx <= r.x + r.width + 1e-6;
+            if (p.standoff !== seatStandoff(r, under ? cx : null, seats)) problems.push(`wrong seat: ${tag}`);
+            if (p.standoff > seatStandoff(r, null, seats)) problems.push(`seat without a skin behind it: ${tag}`);
             if (i.height !== null && r.height !== i.height) problems.push(`height changed: ${tag}`);
             if (p.status === 'ok' && r.width !== i.width) problems.push(`width changed: ${tag}`);
             if (p.status === 'fit' && !(allowFit && r.width < i.width && r.width >= d.width.min)) problems.push(`bad fit: ${tag}`);
@@ -1216,5 +1246,35 @@ describe('intersectFacadePlane', () => {
     expect(intersectFacadePlane({ x: 2500, y: 600, z: 1300 }, { x: 1, y: -1, z: 0 }, origin)).toEqual({ x: 2500, y: 1000 });
     // starting on the wall
     expect(intersectFacadePlane({ x: 700, y: 100, z: 300 }, { x: 0, y: 1, z: 0 }, origin)).toEqual({ x: 200, y: 0 });
+  });
+});
+
+describe('bricks the wall no longer fits', () => {
+  it('leaves the top edge of a ceiling-high panel on a tall wall alone until it is dragged into the range', () => {
+    const rect: Rect = { x: 1800, z: 0, width: 600, height: 3000 };
+    const facade = { width: 4200, height: 3000 };
+    const drag = (raw: number, free: boolean): Rect =>
+      resizeRect(rect, 'top', raw, { def: def('panel'), y: yOf(0, 18), boxes: [], facade, pxPerMm: 0.2, free });
+    for (const free of [false, true]) {
+      for (const raw of [3200, 3025, 3000, 2990, 2900, 2830]) expect(drag(raw, free)).toBe(rect);
+      expect(drag(2800, free).height).toBe(2800);
+      expect(drag(2600, free).height).toBe(2600);
+    }
+  });
+
+  it('nudges a brick outside the wall back flush with the edge in one step', () => {
+    const nudge = (x: number, dx: number): number =>
+      nudgeRect({ x, z: 0, width: 600, height: 820 }, dx, 0, yOf(0, 580), [], { width: 4000, height: 2800 }).x;
+    expect(nudge(3600, -50)).toBe(3400);
+    expect(nudge(-130, 1)).toBe(0);
+    expect(nudge(3600, 50)).toBe(3600);
+    expect(nudge(1000, 50)).toBe(1050);
+  });
+
+  it('reaches every 50 mm width beside a neighbour in the split-view zoom', () => {
+    const rect: Rect = { x: 600, z: 0, width: 600, height: 820 };
+    const width = (raw: number): number =>
+      resizeRect(rect, 'right', raw, { def: def('lowerCabinet'), y: yOf(0, 580), boxes: [brick('lowerCabinet', 1500)], facade: FACADE, pxPerMm: 0.09, free: false }).width;
+    expect([1250, 1300, 1350, 1400, 1430, 1500].map(width)).toEqual([650, 700, 750, 800, 900, 900]);
   });
 });

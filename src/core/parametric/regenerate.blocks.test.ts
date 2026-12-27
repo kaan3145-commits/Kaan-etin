@@ -417,7 +417,11 @@ describe('regenerate: brick overlaps and clashes', () => {
 
     it('a cabinet in the 80 mm margin touches no panel', () => {
       const narrow = createBlockRegion(FID, 'lowerCabinet', { x: 0, z: 0, width: 80, height: 820 });
-      expect(codes(withBrick(narrow).m)).toEqual([]);
+      // 80 mm is below the catalog minimum: reported, still built, no clash
+      const { m } = withBrick(narrow);
+      expect(codes(m)).toEqual(['block-range']);
+      expect(m.issues[0]).toMatchObject({ severity: 'warning', message: 'Lower cabinet: width 80 mm is outside the allowed 300–1200 mm.' });
+      expect(m.blocks).toHaveLength(1);
     });
 
     it('judges the clash in façade-local coordinates, whatever the region order', () => {

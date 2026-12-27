@@ -394,3 +394,17 @@ describe('validateBlocks', () => {
     expect(JSON.stringify(f)).toBe(before);
   });
 });
+
+describe('cloneBlockRegion provenance', () => {
+  it('never presents a copy as measured', () => {
+    const src = createBlockRegion(FID, 'lowerCabinet', { x: 0, z: 0, width: 600, height: 820 });
+    src.provenance = { ...src.provenance, width: 'measured', thickness: 'measured' };
+    expect(cloneBlockRegion(src, { x: 600, z: 0 }).provenance).toEqual({
+      width: 'assumed',
+      height: 'assumed',
+      thickness: 'assumed',
+      standoff: 'derived',
+    });
+    expect(src.provenance.width).toBe('measured');
+  });
+});

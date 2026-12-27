@@ -66,6 +66,8 @@ export function parseDocument(text: string): KadDocument {
           r.source === 'panelSystem' || r.source === 'sketch' || r.source === 'block',
           `Region ${r.id} has an unknown source.`,
         );
+        assert(r.extrude !== null && typeof r.extrude === 'object', `Region ${r.id} has no extrude feature.`);
+        assert(typeof r.semantic === 'string' && r.semantic.length > 0, `Region ${r.id} has no semantic type.`);
         if (r.source === 'sketch') {
           const pts = new Set(r.sketch.points.map((p) => p.id));
           for (const s of r.sketch.segments) {

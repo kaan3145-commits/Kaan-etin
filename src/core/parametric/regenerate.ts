@@ -1,6 +1,6 @@
 import { getBlockDef } from '../blocks/catalog';
 import { generateParts } from '../blocks/generators';
-import { blockBox, blockRect, boxesCollide } from '../blocks/geometry';
+import { blockBox, blockRect, boxesCollide, blockRangeProblem } from '../blocks/geometry';
 import type { Box, PartRole, PartSpec } from '../blocks/types';
 import { EPS, round6, type Vec2, type Vec3 } from '../geometry/vec';
 import { findMaterial } from '../model/materials';
@@ -212,6 +212,8 @@ function regenerateBlock(
       entityId: region.id,
     });
   }
+  const range = blockRangeProblem(region, facade.height);
+  if (range) out.issues.push({ severity: 'warning', code: 'block-range', message: range, entityId: region.id });
   const size = { width: rect.width, height: rect.height, depth };
   const parts = def ? generateParts(def, size, block.params) : [placeholderPart(size)];
 

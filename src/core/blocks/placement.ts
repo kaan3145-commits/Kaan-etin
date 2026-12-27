@@ -65,6 +65,9 @@ interface Cand {
 const CONTACT_PX = 16;
 const ALIGN_PX = 10;
 const MIN_RADIUS = 5;
+/** Caps in mm on the pixel radii, so the 50 mm grid stays reachable when zoomed out. */
+export const SNAP_STRONG_MAX = 75;
+export const SNAP_WEAK_MAX = 40;
 /** Shared range (mm) two bricks need on the other axis to count as neighbours. */
 const MIN_OVERLAP = 1;
 const LOCK_MIN = 300;
@@ -82,9 +85,9 @@ function collides(r: Rect, y: YRange, boxes: readonly Box[]): boolean {
   return boxes.some((b) => boxesCollide(ghost, b));
 }
 
-/** Snap radius in mm: `px` on screen, never below 5 mm nor above 45 % of the ghost on that axis. */
-function radius(px: number, pxPerMm: number, size: Mm): Mm {
-  const max = Math.max(MIN_RADIUS, 0.45 * size);
+/** Snap radius in mm: `px` on screen, never below 5 mm nor above `cap` or 45 % of the ghost on that axis. */
+function radius(px: number, pxPerMm: number, size: Mm, cap: Mm): Mm {
+  const max = Math.max(MIN_RADIUS, Math.min(0.45 * size, cap));
   return pxPerMm > 0 ? clamp(px / pxPerMm, MIN_RADIUS, max) : max;
 }
 
@@ -149,15 +152,16 @@ export function freeIntervalsX(band: { z0: Mm; z1: Mm } & YRange, boxes: readonl
 
 /**
  * Standoff that mounts the rect in front of the wall skins behind it: the largest front of
- * the seat solids it overlaps and of the seat bricks the cursor is over.
+ * the seat solids it overlaps and of the seat bricks the cursor is over. A null cursor
+ * (it no longer points at the rect) judges seat bricks by overlap too.
  */
-export function seatStandoff(rect: Rect, cursorX: Mm, boxes: readonly Box[]): Mm {
+export function seatStandoff(rect: Rect, cursorX: Mm | null, boxes: readonly Box[]): Mm {
   let standoff = 0;
   for (const b of boxes) {
     if (!b.seat || overlap(rect.z, rect.z + rect.height, b.z0, b.z1) <= EPS) continue;
     // A skin brick is a seat only under the cursor; next to it, it is a neighbour to butt against.
     const behind =
-      b.kind === 'solid'
+      b.kind === 'solid' || cursorX === null
         ? overlap(rect.x, rect.x + rect.width, b.x0, b.x1) > EPS
         : cursorX >= b.x0 - EPS && cursorX <= b.x1 + EPS;
     if (behind) standoff = Math.max(standoff, -b.y0);
@@ -191,8 +195,8 @@ function snapZTiers(rawZ: Mm, h: Mm, x0: Mm, x1: Mm, blocks: readonly Box[], H: 
     for (const e of [b.z0, b.z1]) level.push({ v: e, at: e, kind: 'align' }, { v: e - h, at: e, kind: 'align' });
   }
   return (
-    nearest(rawZ, support, radius(CONTACT_PX, pxPerMm, h)) ??
-    nearest(rawZ, level, radius(ALIGN_PX, pxPerMm, h)) ?? { v: toStep(rawZ, MODULE), at: null, kind: 'grid' }
+    nearest(rawZ, support, radius(CONTACT_PX, pxPerMm, h, SNAP_STRONG_MAX)) ??
+    nearest(rawZ, level, radius(ALIGN_PX, pxPerMm, h, SNAP_WEAK_MAX)) ?? { v: toStep(rawZ, MODULE), at: null, kind: 'grid' }
   );
 }
 
@@ -211,11 +215,11 @@ function snapXTiers(rawX: Mm, w: Mm, z: Mm, h: Mm, blocks: readonly Box[], W: Mm
     { v: 0, at: 0, kind: 'facadeEdge' },
     { v: W - w, at: W, kind: 'facadeEdge' },
   ];
-  const r = radius(CONTACT_PX, pxPerMm, w);
+  const r = radius(CONTACT_PX, pxPerMm, w, SNAP_STRONG_MAX);
   return (
     nearest(rawX, contact, r) ??
     nearest(rawX, edges, r) ??
-    nearest(rawX, align, radius(ALIGN_PX, pxPerMm, w)) ?? { v: toStep(rawX, MODULE), at: null, kind: 'grid' }
+    nearest(rawX, align, radius(ALIGN_PX, pxPerMm, w, SNAP_WEAK_MAX)) ?? { v: toStep(rawX, MODULE), at: null, kind: 'grid' }
   );
 }
 
@@ -338,8 +342,9 @@ export function resolvePlacement(i: PlacementInput): Placement {
     if (!slot) return result('blocked', NO_SPACE);
     rect = { ...rect, x: round6(slot.x), width: round6(slot.width) };
     status = slot.status;
-    // Step 10: the new position may sit on a different skin.
-    standoff = seatStandoff(rect, cx, seats);
+    // Step 10: the new position may sit on a different skin, and off the cursor.
+    const under = cx >= rect.x - EPS && cx <= rect.x + rect.width + EPS;
+    standoff = seatStandoff(rect, under ? cx : null, seats);
     if (collides(rect, yRange(standoff, depth), boxes)) return result('blocked', NO_SPACE);
   }
 
@@ -354,10 +359,25 @@ export function resolvePlacement(i: PlacementInput): Placement {
   return result(status);
 }
 
+/** The rect next to (or on top of) `of`. Bottoms align for 'left' / 'right', left edges for 'up'. */
+export function slotRect(of: Rect, side: Side, size: { width: Mm; height: Mm }): Rect {
+  return {
+    x: round6(side === 'right' ? of.x + of.width : side === 'left' ? of.x - size.width : of.x),
+    z: round6(side === 'up' ? of.z + of.height : of.z),
+    width: size.width,
+    height: size.height,
+  };
+}
+
 /**
- * The slot next to (or on top of) `of` for a brick of `size`, at the depth range `y`.
- * Null when it leaves the façade or collides. Bottoms align for 'left' / 'right', left edges for 'up'.
+ * Standoff for a neighbour slot: flush with the brick it continues (`own`), or further out
+ * where a wall skin is behind the slot. Skin bricks are neighbours there, not seats.
  */
+export function slotStandoff(slot: Rect, own: Mm, boxes: readonly Box[]): Mm {
+  return Math.max(own, seatStandoff(slot, null, boxes.filter((b) => b.kind === 'solid')));
+}
+
+/** `slotRect` at the depth range `y`; null when it leaves the façade or collides. */
 export function neighbourSlot(
   of: Rect,
   side: Side,
@@ -366,12 +386,7 @@ export function neighbourSlot(
   boxes: readonly Box[],
   facade: { width: Mm; height: Mm },
 ): Rect | null {
-  const slot: Rect = {
-    x: round6(side === 'right' ? of.x + of.width : side === 'left' ? of.x - size.width : of.x),
-    z: round6(side === 'up' ? of.z + of.height : of.z),
-    width: size.width,
-    height: size.height,
-  };
+  const slot = slotRect(of, side, size);
   const inside =
     size.width > 0 &&
     size.height > 0 &&
@@ -422,11 +437,11 @@ export function resizeRect(
       if (!horizontal) align.push({ v: b0 }, { v: b1 });
       else if (!neighbour) align.push({ v: upper ? b1 : b0 });
     }
-    const r = radius(CONTACT_PX, ctx.pxPerMm, hi0 - lo0);
+    const r = radius(CONTACT_PX, ctx.pxPerMm, hi0 - lo0, SNAP_STRONG_MAX);
     v = (
       nearest(raw, contact, r) ??
       nearest(raw, [{ v: limit }], r) ??
-      nearest(raw, align, radius(ALIGN_PX, ctx.pxPerMm, hi0 - lo0)) ?? { v: toStep(raw, MODULE) }
+      nearest(raw, align, radius(ALIGN_PX, ctx.pxPerMm, hi0 - lo0, SNAP_WEAK_MAX)) ?? { v: toStep(raw, MODULE) }
     ).v;
   }
 
@@ -443,6 +458,9 @@ export function resizeRect(
   const lo = upper ? fixed + min : Math.max(stop, fixed - max);
   const hi = upper ? Math.min(stop, fixed + max) : fixed - min;
   if (lo > hi + EPS) return rect;
+  // An edge already past its range (ceiling-high panel on a tall wall) stays until dragged back into it.
+  const beyond = (e: Mm): number => (e > hi + EPS ? 1 : e < lo - EPS ? -1 : 0);
+  if (beyond(current) !== 0 && beyond(v) === beyond(current)) return rect;
   v = round6(clamp(v, lo, hi));
   if (Math.abs(v - current) <= EPS) return rect;
   const size = round6(upper ? v - fixed : fixed - v);
@@ -465,7 +483,9 @@ function travel(rect: Rect, d: Mm, horizontal: boolean, y: YRange, boxes: readon
     if (d > 0 && b0 >= hi - EPS) room = Math.min(room, b0 - hi);
     if (d < 0 && b1 <= lo + EPS) room = Math.min(room, lo - b1);
   }
-  return Math.sign(d) * clamp(room, 0, Math.abs(d));
+  // A rect left outside by a wall resize comes back flush with the edge in one step.
+  const out = d > 0 ? -lo : hi - limit;
+  return Math.sign(d) * clamp(room, 0, Math.max(Math.abs(d), out));
 }
 
 /**

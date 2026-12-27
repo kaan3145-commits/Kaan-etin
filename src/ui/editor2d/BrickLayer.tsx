@@ -2,7 +2,7 @@ import { memo, useMemo } from 'react';
 import { Circle, Group, Label, Line, Rect, Tag, Text } from 'react-konva';
 import { getBlockDef } from '../../core/blocks/catalog';
 import { blockRect } from '../../core/blocks/geometry';
-import { neighbourSlot } from '../../core/blocks/placement';
+import { neighbourSlot, slotRect, slotStandoff } from '../../core/blocks/placement';
 import type { Edge, Side } from '../../core/blocks/types';
 import { formatMm } from '../../core/drawing/dimensions';
 import type { Id } from '../../core/model/types';
@@ -115,13 +115,16 @@ export const BrickHandles = memo(function BrickHandles(p: { model: FacadeModel; 
 
   // the same question `addNeighbour` asks: is there room for a copy of this brick on that side?
   const of = blockRect(region, model.facade.height);
-  const depth = { y0: b.box.y0, y1: b.box.y1 };
   const discs: Array<[Side, number, number]> = [
     ['left', r.x - PLUS_OFFSET, cy],
     ['right', r.x + r.width + PLUS_OFFSET, cy],
     ['up', cx, r.y - PLUS_OFFSET],
   ];
-  const free = discs.filter(([side]) => neighbourSlot(of, side, of, depth, getObstacles(model), model.facade));
+  const boxes = getObstacles(model);
+  const free = discs.filter(([side]) => {
+    const standoff = slotStandoff(slotRect(of, side, of), region.extrude.standoff, boxes);
+    return neighbourSlot(of, side, of, { y0: -(standoff + region.extrude.thickness), y1: -standoff }, boxes, model.facade);
+  });
 
   return (
     <>

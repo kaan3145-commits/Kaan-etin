@@ -309,3 +309,15 @@ describe('cutListToCsv', () => {
     expect(cutListToCsv(deriveCutList([model]))).toBe(cutListToCsv(cutList(doc)));
   });
 });
+
+describe('board sizes that carry rounding noise', () => {
+  it('lists equal drawer fronts of 500 mm units in one row', () => {
+    const units = [0, 600, 1200].map((x) => brick('drawerUnit', { x, z: 0, width: 600, height: 500 }));
+    const doc = wall(...units);
+    const rows = cutList(doc);
+    expect(rows.filter((r) => r.name === 'Drawer front').map((r) => [r.qty, r.width])).toEqual([[9, 130.333]]);
+    const sizes = cutListToCsv(rows).trim().split('\n').slice(1).map((l) => l.split(';').slice(2).join(';'));
+    expect(new Set(sizes).size).toBe(sizes.length);
+    expect(rows.reduce((n, r) => n + r.qty, 0)).toBe(regenerate(doc)[0].solids.length);
+  });
+});

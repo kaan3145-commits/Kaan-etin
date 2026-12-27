@@ -3,7 +3,7 @@ import { verticalLineIntervals } from '../geometry/polygon';
 import { type Box2, type Vec2, round6 } from '../geometry/vec';
 import type { DrawingDef, Id } from '../model/types';
 import type { FacadeModel, Solid } from '../parametric/regenerate';
-import { explodeDimension, formatMm, hChain, hDim, vChain, vDim } from './dimensions';
+import { explodeDimensions, formatMm, hChain, hDim, vChain, vDim } from './dimensions';
 import { type Dimension, type Drawing, LAYERS, type Primitive, componentLayer } from './types';
 
 function uniqSorted(values: number[]): number[] {
@@ -31,7 +31,7 @@ export function drawingBounds(primitives: Primitive[], dims: Dimension[], scale:
     maxX = Math.max(maxX, p.x);
     maxY = Math.max(maxY, p.y);
   };
-  const all = [...primitives, ...dims.flatMap((d) => explodeDimension(d, scale))];
+  const all = [...primitives, ...explodeDimensions(dims, scale)];
   for (const p of all) {
     if (p.type === 'line') {
       add(p.a);

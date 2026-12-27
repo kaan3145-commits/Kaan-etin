@@ -7,6 +7,8 @@ import {
   collectObstacles,
   freeIntervalsX,
   neighbourSlot,
+  slotRect,
+  slotStandoff,
   nudgeRect,
   resolvePlacement,
   type Guide,
@@ -263,17 +265,18 @@ function fillLabel(rects: readonly Rect[], leftover: Mm): string {
 }
 
 /**
- * The slot a brush-sized brick takes beside `last`, at that brick's standoff. `slot` is null
+ * The slot a brush-sized brick takes beside `last`, flush with that brick or in front of the
+ * wall skin behind the slot, whichever is further out. `slot` is null
  * when it is taken or leaves the façade; `want` is the rect it would have had.
  */
 function chainSlot(brush: Brush, last: BlockRegion, dir: Side, boxes: readonly Box[], facade: Facade) {
   const of = blockRect(last, facade.height);
-  const { standoff } = last.extrude;
-  // The depth is the new brick's, so the check covers the box that would be created.
-  const y = yOf(standoff, brush.depth);
   const z = dir === 'up' ? round6(of.z + of.height) : of.z;
   const size = { width: brush.width, height: brush.height ?? round6(facade.height - z) };
-  const want: Rect = { x: round6(dir === 'right' ? of.x + of.width : dir === 'left' ? of.x - size.width : of.x), z, ...size };
+  const want = slotRect(of, dir, size);
+  const standoff = slotStandoff(want, last.extrude.standoff, boxes);
+  // The depth is the new brick's, so the check covers the box that would be created.
+  const y = yOf(standoff, brush.depth);
   return { slot: neighbourSlot(of, dir, size, y, boxes, facade), want, standoff, y };
 }
 
@@ -596,15 +599,16 @@ export const useStore = create<State>((set, get) => {
       }
       const { facade, region } = found;
       const of = blockRect(region, facade.height);
-      const y = yOf(region.extrude.standoff, region.extrude.thickness);
       const boxes = getObstacles(getModel(s.doc, facade.id));
-      const slot = neighbourSlot(of, side, { width: of.width, height: of.height }, y, boxes, facade);
+      const standoff = slotStandoff(slotRect(of, side, of), region.extrude.standoff, boxes);
+      const slot = neighbourSlot(of, side, { width: of.width, height: of.height }, yOf(standoff, region.extrude.thickness), boxes, facade);
       if (!slot) {
         set({ error: 'No room on that side' });
         return false;
       }
       // Only the position is passed, so a ceiling-high brick stays ceiling-high.
       const clone = cloneBlockRegion(region, { x: slot.x, z: slot.z });
+      clone.extrude.standoff = standoff;
       if (!s.apply(addBlocks(facade.id, [clone]), 'Add neighbour')) return false;
       if (!arm || !getBlockDef(clone.block.type)) {
         set({ selection: { kind: 'region', id: clone.id } });

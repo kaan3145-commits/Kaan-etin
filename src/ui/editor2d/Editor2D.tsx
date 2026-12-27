@@ -5,7 +5,7 @@ import { BLOCK_CATALOG, getBlockDef } from '../../core/blocks/catalog';
 import { blockBox, blockRect } from '../../core/blocks/geometry';
 import { collectObstacles, resizeRect, resolvePlacement } from '../../core/blocks/placement';
 import type { Box, Edge, Side } from '../../core/blocks/types';
-import { explodeDimension, formatMm } from '../../core/drawing/dimensions';
+import { explodeDimensions, formatMm } from '../../core/drawing/dimensions';
 import type { Primitive } from '../../core/drawing/types';
 import type { Vec2 } from '../../core/geometry/vec';
 import { createSketchRegion } from '../../core/model/factory';
@@ -520,7 +520,7 @@ export function Editor2D() {
     if (!elevation || !showDimensions) return [];
     const pseudoScale = 4 / view.scale; // 1 mm on "paper" = 4 px on screen
     return [
-      ...elevation.dimensions.flatMap((d) => explodeDimension(d, pseudoScale)),
+      ...explodeDimensions(elevation.dimensions, pseudoScale),
       ...elevation.primitives.filter((p) => p.layer === 'KAD-ANNO'),
     ];
   }, [elevation, showDimensions, view.scale]);

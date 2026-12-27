@@ -71,7 +71,7 @@ derived; drawing *definitions* (type, scale, section position) are stored on the
 | Brick placement | `blocks/placement.ts`, `blocks/fill.ts` | anchor lock, tiered magnetic snap, seat on wall skins, box collision, slide / fit / blocked; fill policies |
 | Solids | `solid/extrude.ts` | exact prism: ear-clipping caps, outward normals, edges, volume |
 | Regeneration | `parametric/regenerate.ts` | region → faces → extrude → pattern → solids; brick → parts → one solid per part; validation issues |
-| Drawings | `drawing/projection.ts` | elevation (XZ), plan (XY), section at X (profile ∩ cutting plane); chain + overall dimensions |
+| Drawings | `drawing/projection.ts` | elevation (XZ), plan (XY), section at X (profile ∩ cutting plane); chain + overall dimensions; texts too wide for their segment move to a further row (`explodeDimensions`) |
 | Export | `export/dxf.ts`, `svg.ts`, `json.ts`, `cutlist.ts`; `render/glb.ts` | DXF R12 with layers; SVG at scale; JSON with schema validation + migrations; CSV cut list; GLB visual mesh |
 
 ## Brick system (`core/blocks`)
@@ -138,8 +138,9 @@ one `DerivedBlock` per visible brick. A hidden brick has no solids and no `Deriv
 A brick of an unknown type is kept and regenerates as one placeholder box.
 
 Issues: `block-size` and negative `standoff` (errors, no solids), `block-overlap` (error on
-the later brick), `block-unknown-type`, `outside-facade` (once per brick, on its box) and
-`block-clash` (the box runs into a solid of another region) as warnings.
+the later brick), `block-unknown-type`, `outside-facade` (once per brick, on its box),
+`block-range` (size outside the catalog range) and `block-clash` (the box runs into a solid
+of another region) as warnings.
 
 ### Placement pipeline (`resolvePlacement`)
 
@@ -161,7 +162,8 @@ is inside the façade and collides with nothing. Fixed order:
    1460, 2180) → 50 mm grid (`MODULE`).
 4. **X tiers** — contact with a brick on the same row (16 px) → façade edge (16 px) →
    alignment with bricks on other rows (10 px) → 50 mm grid. The radius in mm is the pixel
-   radius at the current zoom, clamped to 5 mm … 45 % of the ghost size. Inside a tier the
+   radius at the current zoom, clamped to 5 mm … 45 % of the ghost size and to at most
+   75 mm (16 px tiers) or 40 mm (10 px tiers), so the grid stays reachable when zoomed out. Inside a tier the
    nearest candidate wins; a tie goes to the smaller coordinate.
 5. **Free mode** replaces steps 2–4 by rounding to 1 mm.
 6. **Clamp into the façade**; a ghost wider or taller than the wall is blocked.

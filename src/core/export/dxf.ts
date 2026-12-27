@@ -1,5 +1,5 @@
 import type { Vec2 } from '../geometry/vec';
-import { explodeDimension } from '../drawing/dimensions';
+import { explodeDimensions } from '../drawing/dimensions';
 import type { SheetItem } from '../drawing/projection';
 import { LAYER_COLORS, type Primitive } from '../drawing/types';
 
@@ -53,7 +53,7 @@ function translate(p: Vec2, o: Vec2): Vec2 {
 export function sheetPrimitives(items: SheetItem[]): Primitive[] {
   const out: Primitive[] = [];
   for (const { drawing, offset } of items) {
-    const all = [...drawing.primitives, ...drawing.dimensions.flatMap((d) => explodeDimension(d, drawing.scale))];
+    const all = [...drawing.primitives, ...explodeDimensions(drawing.dimensions, drawing.scale)];
     for (const p of all) {
       if (p.type === 'line') out.push({ ...p, a: translate(p.a, offset), b: translate(p.b, offset) });
       else if (p.type === 'polyline') out.push({ ...p, points: p.points.map((q) => translate(q, offset)) });

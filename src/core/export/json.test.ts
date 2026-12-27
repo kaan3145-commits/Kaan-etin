@@ -166,3 +166,20 @@ describe('bricks in project files', () => {
     expect(() => parseDocument(withBrick((r) => (r.parentId = 'fac_other')))).toThrow(/wrong parent/);
   });
 });
+
+describe('regions that would crash regeneration', () => {
+  it.each([
+    ['extrude missing', (r: Record<string, any>) => delete r.extrude],
+    ['extrude null', (r: Record<string, any>) => (r.extrude = null)],
+    ['semantic missing', (r: Record<string, any>) => delete r.semantic],
+    ['semantic not a string', (r: Record<string, any>) => (r.semantic = 4)],
+  ])('refuses a brick with %s', (_, patch) => {
+    expect(() => parseDocument(withBrick(patch))).toThrow(DocumentFormatError);
+  });
+
+  it('refuses a panel system without its extrude feature', () => {
+    const raw = JSON.parse(serializeDocument(createWallPanelingExample()));
+    delete raw.project.spaces[0].facades[0].regions[0].extrude;
+    expect(() => parseDocument(JSON.stringify(raw))).toThrow(DocumentFormatError);
+  });
+});

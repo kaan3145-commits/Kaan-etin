@@ -1,5 +1,5 @@
 import { formatMm } from '../drawing/dimensions';
-import { bounds2, round6 } from '../geometry/vec';
+import { bounds2 } from '../geometry/vec';
 import type { Id, Mm } from '../model/types';
 import type { FacadeModel, Solid } from '../parametric/regenerate';
 
@@ -25,7 +25,9 @@ function boardSize(s: Solid): Pick<CutRow, 'length' | 'width' | 'thickness'> {
   const extent = { x: b.max.x - b.min.x, z: b.max.y - b.min.y, d: s.thickness };
   const axis = s.part?.t ?? 'd';
   const [p, q] = (['x', 'z', 'd'] as const).filter((a) => a !== axis).map((a) => extent[a]);
-  return { length: round6(Math.max(p, q)), width: round6(Math.min(p, q)), thickness: round6(extent[axis]) };
+  // Extents are differences of rounded coordinates, so their last digits are noise.
+  const mm3 = (v: number): Mm => Math.round(v * 1000) / 1000;
+  return { length: mm3(Math.max(p, q)), width: mm3(Math.min(p, q)), thickness: mm3(extent[axis]) };
 }
 
 // plain code-unit order: the same on every machine, unlike localeCompare
@@ -45,7 +47,7 @@ export function deriveCutList(models: FacadeModel[]): CutRow[] {
       if (placeholders.has(s.id)) continue;
       const size = boardSize(s);
       const name = s.part?.name ?? regionNames.get(s.regionId) ?? s.semantic;
-      const key = JSON.stringify([s.material.id, size.thickness, size.length, size.width]);
+      const key = JSON.stringify([s.material.id, ...[size.thickness, size.length, size.width].map(formatMm)]);
       const row = rows.get(key);
       if (!row) {
         rows.set(key, { names: [name], qty: 1, ...size, materialId: s.material.id, materialName: s.material.name, solidIds: [s.id] });

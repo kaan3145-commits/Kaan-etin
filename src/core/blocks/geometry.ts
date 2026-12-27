@@ -53,6 +53,26 @@ export function blockBoxes(facade: Facade, exclude?: ReadonlySet<Id>): Box[] {
 
 const outside = (v: Mm, range: Range): boolean => v < range.min - EPS || v > range.max + EPS;
 
+/** Message when a brick of a known type has a size outside its catalog range, else null. */
+export function blockRangeProblem(region: BlockRegion, facadeHeight: Mm): string | null {
+  const def = getBlockDef(region.block.type);
+  if (!def) return null;
+  const rect = blockRect(region, facadeHeight);
+  // A ceiling-high brick follows the façade, so its derived height is not held to the range.
+  const derivedHeight = region.block.height === null && def.toCeiling;
+  const checks: Array<[string, Mm, Range, boolean]> = [
+    ['width', rect.width, def.width, false],
+    ['height', rect.height, def.height, derivedHeight],
+    ['depth', region.extrude.thickness, def.depth, false],
+  ];
+  for (const [what, value, range, skip] of checks) {
+    if (!skip && outside(value, range)) {
+      return `${region.name}: ${what} ${round6(value)} mm is outside the allowed ${range.min}–${range.max} mm.`;
+    }
+  }
+  return null;
+}
+
 /**
  * Checks the listed bricks: finite positive size, size inside the catalog range (known
  * types only), inside the façade, and no collision with any other brick. Returns the
@@ -75,21 +95,8 @@ export function validateBlocks(facade: Facade, ids: readonly Id[]): string | nul
     if (!(rect.width > 0 && rect.height > 0 && depth > 0)) return `${name}: width, height and depth must be positive.`;
     if (extrude.standoff < 0) return `${name}: standoff cannot be negative.`;
 
-    const def = getBlockDef(block.type);
-    if (def) {
-      // A ceiling-high brick follows the façade, so its derived height is not held to the range.
-      const derivedHeight = block.height === null && def.toCeiling;
-      const checks: Array<[string, Mm, Range, boolean]> = [
-        ['width', rect.width, def.width, false],
-        ['height', rect.height, def.height, derivedHeight],
-        ['depth', depth, def.depth, false],
-      ];
-      for (const [what, value, range, skip] of checks) {
-        if (!skip && outside(value, range)) {
-          return `${name}: ${what} ${round6(value)} mm is outside the allowed ${range.min}–${range.max} mm.`;
-        }
-      }
-    }
+    const range = blockRangeProblem(region, facade.height);
+    if (range) return range;
 
     if (box.x0 < -EPS || box.x1 > facade.width + EPS || box.z0 < -EPS || box.z1 > facade.height + EPS) {
       return `${name} extends beyond the façade.`;

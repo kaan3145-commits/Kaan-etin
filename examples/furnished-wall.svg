@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="319.75mm" height="281.35mm" viewBox="-550 -3306 6395 5627">
-<rect x="-550" y="-3306" width="6395" height="5627" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="326.15mm" height="281.35mm" viewBox="-550 -3306 6523 5627">
+<rect x="-550" y="-3306" width="6523" height="5627" fill="#ffffff"/>
 <g id="KAD-ANNO" stroke="#2e7d32" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round">
 <line x1="2100" y1="80" x2="2100" y2="-2880" stroke-dasharray="120 60"/>
 <text x="2100" y="-2912" font-size="70" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#2e7d32" stroke="none">A</text>
@@ -39,20 +39,20 @@
 <polygon points="600,1641 3600,1641 3600,1041 600,1041"/>
 </g>
 <g id="KAD-CUT" stroke="#111111" stroke-width="12.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
-<polygon points="5305,0 5455,0 5455,-2800 5305,-2800"/>
-<polygon points="5297,-118 5305,-118 5305,-802 5297,-802"/>
-<polygon points="4745,-100 5305,-100 5305,-118 4745,-118"/>
-<polygon points="4745,-802 5305,-802 5305,-820 4745,-820"/>
-<polygon points="4765,-451 5297,-451 5297,-469 4765,-469"/>
-<polygon points="4795,0 4813,0 4813,-100 4795,-100"/>
-<polygon points="4725,-101.5 4743,-101.5 4743,-818.5 4725,-818.5"/>
-<polygon points="5297,-1478 5305,-1478 5305,-2162 5297,-2162"/>
-<polygon points="4985,-1460 5305,-1460 5305,-1478 4985,-1478"/>
-<polygon points="4985,-2162 5305,-2162 5305,-2180 4985,-2180"/>
-<polygon points="5005,-1694 5297,-1694 5297,-1712 5005,-1712"/>
-<polygon points="5005,-1928 5297,-1928 5297,-1946 5005,-1946"/>
-<polygon points="4965,-1461.5 4983,-1461.5 4983,-2178.5 4965,-2178.5"/>
-<polygon points="4705,-820 5305,-820 5305,-860 4705,-860"/>
+<polygon points="5369,0 5519,0 5519,-2800 5369,-2800"/>
+<polygon points="5361,-118 5369,-118 5369,-802 5361,-802"/>
+<polygon points="4809,-100 5369,-100 5369,-118 4809,-118"/>
+<polygon points="4809,-802 5369,-802 5369,-820 4809,-820"/>
+<polygon points="4829,-451 5361,-451 5361,-469 4829,-469"/>
+<polygon points="4859,0 4877,0 4877,-100 4859,-100"/>
+<polygon points="4789,-101.5 4807,-101.5 4807,-818.5 4789,-818.5"/>
+<polygon points="5361,-1478 5369,-1478 5369,-2162 5361,-2162"/>
+<polygon points="5049,-1460 5369,-1460 5369,-1478 5049,-1478"/>
+<polygon points="5049,-2162 5369,-2162 5369,-2180 5049,-2180"/>
+<polygon points="5069,-1694 5361,-1694 5361,-1712 5069,-1712"/>
+<polygon points="5069,-1928 5361,-1928 5361,-1946 5069,-1946"/>
+<polygon points="5029,-1461.5 5047,-1461.5 5047,-2178.5 5029,-2178.5"/>
+<polygon points="4769,-820 5369,-820 5369,-860 4769,-860"/>
 </g>
 <g id="KAD-DIM" stroke="#c0392b" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
 <line x1="0" y1="20" x2="0" y2="350"/>
@@ -120,7 +120,7 @@
 <line x1="4360" y1="-820" x2="4360" y2="-860"/>
 <line x1="4345" y1="-805" x2="4375" y2="-835"/>
 <line x1="4345" y1="-845" x2="4375" y2="-875"/>
-<text x="4344" y="-840" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none" transform="rotate(-90 4344 -840)">40</text>
+<text x="4454" y="-840" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none" transform="rotate(-90 4454 -840)">40</text>
 <line x1="4220" y1="-860" x2="4390" y2="-860"/>
 <line x1="4220" y1="-1460" x2="4390" y2="-1460"/>
 <line x1="4360" y1="-860" x2="4360" y2="-1460"/>
@@ -150,7 +150,7 @@
 <line x1="4360" y1="1641" x2="4360" y2="1621"/>
 <line x1="4345" y1="1656" x2="4375" y2="1626"/>
 <line x1="4345" y1="1636" x2="4375" y2="1606"/>
-<text x="4344" y="1631" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none" transform="rotate(-90 4344 1631)">20</text>
+<text x="4454" y="1631" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none" transform="rotate(-90 4454 1631)">20</text>
 <line x1="4220" y1="1621" x2="4390" y2="1621"/>
 <line x1="4220" y1="1381" x2="4390" y2="1381"/>
 <line x1="4360" y1="1621" x2="4360" y2="1381"/>
@@ -168,67 +168,67 @@
 <line x1="4360" y1="1059" x2="4360" y2="1041"/>
 <line x1="4345" y1="1074" x2="4375" y2="1044"/>
 <line x1="4345" y1="1056" x2="4375" y2="1026"/>
-<text x="4344" y="1050" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none" transform="rotate(-90 4344 1050)">18</text>
+<text x="4454" y="1050" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none" transform="rotate(-90 4454 1050)">18</text>
 <line x1="4220" y1="1041" x2="4390" y2="1041"/>
 <line x1="4220" y1="891" x2="4390" y2="891"/>
 <line x1="4360" y1="1041" x2="4360" y2="891"/>
 <line x1="4345" y1="1056" x2="4375" y2="1026"/>
 <line x1="4345" y1="906" x2="4375" y2="876"/>
 <text x="4344" y="966" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none" transform="rotate(-90 4344 966)">150</text>
-<line x1="4705" y1="20" x2="4705" y2="190"/>
-<line x1="4725" y1="20" x2="4725" y2="190"/>
-<line x1="4705" y1="160" x2="4725" y2="160"/>
-<line x1="4690" y1="175" x2="4720" y2="145"/>
-<line x1="4710" y1="175" x2="4740" y2="145"/>
-<text x="4715" y="144" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none">20</text>
-<line x1="4725" y1="20" x2="4725" y2="190"/>
-<line x1="4965" y1="20" x2="4965" y2="190"/>
-<line x1="4725" y1="160" x2="4965" y2="160"/>
-<line x1="4710" y1="175" x2="4740" y2="145"/>
-<line x1="4950" y1="175" x2="4980" y2="145"/>
-<text x="4845" y="144" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none">240</text>
-<line x1="4965" y1="20" x2="4965" y2="190"/>
-<line x1="5305" y1="20" x2="5305" y2="190"/>
-<line x1="4965" y1="160" x2="5305" y2="160"/>
-<line x1="4950" y1="175" x2="4980" y2="145"/>
-<line x1="5290" y1="175" x2="5320" y2="145"/>
-<text x="5135" y="144" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none">340</text>
-<line x1="5305" y1="20" x2="5305" y2="190"/>
-<line x1="5455" y1="20" x2="5455" y2="190"/>
-<line x1="5305" y1="160" x2="5455" y2="160"/>
-<line x1="5290" y1="175" x2="5320" y2="145"/>
-<line x1="5440" y1="175" x2="5470" y2="145"/>
-<text x="5380" y="144" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none">150</text>
-<line x1="5475" y1="0" x2="5645" y2="0"/>
-<line x1="5475" y1="-820" x2="5645" y2="-820"/>
-<line x1="5615" y1="0" x2="5615" y2="-820"/>
-<line x1="5600" y1="15" x2="5630" y2="-15"/>
-<line x1="5600" y1="-805" x2="5630" y2="-835"/>
-<text x="5599" y="-410" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none" transform="rotate(-90 5599 -410)">820</text>
-<line x1="5475" y1="-820" x2="5645" y2="-820"/>
-<line x1="5475" y1="-860" x2="5645" y2="-860"/>
-<line x1="5615" y1="-820" x2="5615" y2="-860"/>
-<line x1="5600" y1="-805" x2="5630" y2="-835"/>
-<line x1="5600" y1="-845" x2="5630" y2="-875"/>
-<text x="5599" y="-840" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none" transform="rotate(-90 5599 -840)">40</text>
-<line x1="5475" y1="-860" x2="5645" y2="-860"/>
-<line x1="5475" y1="-1460" x2="5645" y2="-1460"/>
-<line x1="5615" y1="-860" x2="5615" y2="-1460"/>
-<line x1="5600" y1="-845" x2="5630" y2="-875"/>
-<line x1="5600" y1="-1445" x2="5630" y2="-1475"/>
-<text x="5599" y="-1160" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none" transform="rotate(-90 5599 -1160)">600</text>
-<line x1="5475" y1="-1460" x2="5645" y2="-1460"/>
-<line x1="5475" y1="-2180" x2="5645" y2="-2180"/>
-<line x1="5615" y1="-1460" x2="5615" y2="-2180"/>
-<line x1="5600" y1="-1445" x2="5630" y2="-1475"/>
-<line x1="5600" y1="-2165" x2="5630" y2="-2195"/>
-<text x="5599" y="-1820" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none" transform="rotate(-90 5599 -1820)">720</text>
-<line x1="5475" y1="-2180" x2="5645" y2="-2180"/>
-<line x1="5475" y1="-2800" x2="5645" y2="-2800"/>
-<line x1="5615" y1="-2180" x2="5615" y2="-2800"/>
-<line x1="5600" y1="-2165" x2="5630" y2="-2195"/>
-<line x1="5600" y1="-2785" x2="5630" y2="-2815"/>
-<text x="5599" y="-2490" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none" transform="rotate(-90 5599 -2490)">620</text>
+<line x1="4769" y1="20" x2="4769" y2="190"/>
+<line x1="4789" y1="20" x2="4789" y2="190"/>
+<line x1="4769" y1="160" x2="4789" y2="160"/>
+<line x1="4754" y1="175" x2="4784" y2="145"/>
+<line x1="4774" y1="175" x2="4804" y2="145"/>
+<text x="4779" y="254" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none">20</text>
+<line x1="4789" y1="20" x2="4789" y2="190"/>
+<line x1="5029" y1="20" x2="5029" y2="190"/>
+<line x1="4789" y1="160" x2="5029" y2="160"/>
+<line x1="4774" y1="175" x2="4804" y2="145"/>
+<line x1="5014" y1="175" x2="5044" y2="145"/>
+<text x="4909" y="144" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none">240</text>
+<line x1="5029" y1="20" x2="5029" y2="190"/>
+<line x1="5369" y1="20" x2="5369" y2="190"/>
+<line x1="5029" y1="160" x2="5369" y2="160"/>
+<line x1="5014" y1="175" x2="5044" y2="145"/>
+<line x1="5354" y1="175" x2="5384" y2="145"/>
+<text x="5199" y="144" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none">340</text>
+<line x1="5369" y1="20" x2="5369" y2="190"/>
+<line x1="5519" y1="20" x2="5519" y2="190"/>
+<line x1="5369" y1="160" x2="5519" y2="160"/>
+<line x1="5354" y1="175" x2="5384" y2="145"/>
+<line x1="5504" y1="175" x2="5534" y2="145"/>
+<text x="5444" y="144" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none">150</text>
+<line x1="5539" y1="0" x2="5709" y2="0"/>
+<line x1="5539" y1="-820" x2="5709" y2="-820"/>
+<line x1="5679" y1="0" x2="5679" y2="-820"/>
+<line x1="5664" y1="15" x2="5694" y2="-15"/>
+<line x1="5664" y1="-805" x2="5694" y2="-835"/>
+<text x="5663" y="-410" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none" transform="rotate(-90 5663 -410)">820</text>
+<line x1="5539" y1="-820" x2="5709" y2="-820"/>
+<line x1="5539" y1="-860" x2="5709" y2="-860"/>
+<line x1="5679" y1="-820" x2="5679" y2="-860"/>
+<line x1="5664" y1="-805" x2="5694" y2="-835"/>
+<line x1="5664" y1="-845" x2="5694" y2="-875"/>
+<text x="5773" y="-840" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none" transform="rotate(-90 5773 -840)">40</text>
+<line x1="5539" y1="-860" x2="5709" y2="-860"/>
+<line x1="5539" y1="-1460" x2="5709" y2="-1460"/>
+<line x1="5679" y1="-860" x2="5679" y2="-1460"/>
+<line x1="5664" y1="-845" x2="5694" y2="-875"/>
+<line x1="5664" y1="-1445" x2="5694" y2="-1475"/>
+<text x="5663" y="-1160" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none" transform="rotate(-90 5663 -1160)">600</text>
+<line x1="5539" y1="-1460" x2="5709" y2="-1460"/>
+<line x1="5539" y1="-2180" x2="5709" y2="-2180"/>
+<line x1="5679" y1="-1460" x2="5679" y2="-2180"/>
+<line x1="5664" y1="-1445" x2="5694" y2="-1475"/>
+<line x1="5664" y1="-2165" x2="5694" y2="-2195"/>
+<text x="5663" y="-1820" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none" transform="rotate(-90 5663 -1820)">720</text>
+<line x1="5539" y1="-2180" x2="5709" y2="-2180"/>
+<line x1="5539" y1="-2800" x2="5709" y2="-2800"/>
+<line x1="5679" y1="-2180" x2="5679" y2="-2800"/>
+<line x1="5664" y1="-2165" x2="5694" y2="-2195"/>
+<line x1="5664" y1="-2785" x2="5694" y2="-2815"/>
+<text x="5663" y="-2490" font-size="50" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="#c0392b" stroke="none" transform="rotate(-90 5663 -2490)">620</text>
 </g>
 <g id="KAD-PANEL" stroke="#a0662b" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round">
 <polygon points="3601.5,0 4198.5,0 4198.5,-2800 3601.5,-2800"/>
@@ -237,7 +237,7 @@
 <g id="KAD-TITLE" stroke="#111111" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round">
 <text x="0" y="576" font-size="70" font-family="Helvetica, Arial, sans-serif" text-anchor="start" fill="#111111" stroke="none">FRONT ELEVATION  1:20</text>
 <text x="0" y="2121" font-size="70" font-family="Helvetica, Arial, sans-serif" text-anchor="start" fill="#111111" stroke="none">PLAN  1:20</text>
-<text x="4705" y="480" font-size="70" font-family="Helvetica, Arial, sans-serif" text-anchor="start" fill="#111111" stroke="none">SECTION A-A  (X = 2100)  1:20</text>
+<text x="4769" y="480" font-size="70" font-family="Helvetica, Arial, sans-serif" text-anchor="start" fill="#111111" stroke="none">SECTION A-A  (X = 2100)  1:20</text>
 </g>
 <g id="KAD-WALL" stroke="#5a5a5a" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round">
 <polygon points="0,0 4200,0 4200,-2800 0,-2800"/>

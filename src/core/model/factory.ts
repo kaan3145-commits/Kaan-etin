@@ -231,7 +231,8 @@ export function cloneBlockRegion(
       height: rect.height === undefined ? src.block.height : rect.height === null ? null : round6(rect.height),
       params: { ...src.block.params },
     },
-    ...(src.provenance ? { provenance: { ...src.provenance } } : {}),
+    // nobody measured the copy
+    provenance: { width: 'assumed', height: 'assumed', thickness: 'assumed', standoff: 'derived' },
     ...(src.dna ? { dna: JSON.parse(JSON.stringify(src.dna)) as BlockRegion['dna'] } : {}),
   };
 }
